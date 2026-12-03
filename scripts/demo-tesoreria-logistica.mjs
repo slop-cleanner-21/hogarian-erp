@@ -249,8 +249,12 @@ const PARTIDAS = {
   moVereda: ["ACB 1", 'VACIADO DE VEREDA E= 4" (INCL BRUÑADO)', 200, 14.67, true],
   moEnchape: ["ACB 1", "ENCHAPE DE PISOS CON CERAMICA", 60, 15.87, true],
 };
-// Detracciones que marca Gerencia: un material al 5 % y un subcontrato al 12 %.
-const DETRACCIONES = { hormigon: 5, desmonte: 12 };
+// Detracciones de ejemplo, en el ítem (las define Contabilidad): los agregados al 5 % y un subcontrato al 12 %. Van todos
+// los agregados porque una orden lleva un solo código, o ninguno.
+const DETRACCIONES = [
+  { claves: ["hormigon", "arena", "arenaFina", "prestamo", "gravilla"], codigo: "039", porcentaje: 5 },
+  { claves: ["desmonte"], codigo: "037", porcentaje: 12 },
+];
 
 // Por descripción (las comillas de 1/2" no van bien en un filtro `in`): se traen y se buscan aquí.
 // Mano de obra aparte: hay descripciones que se repiten entre rubros.
@@ -269,17 +273,21 @@ await rpc(gerencia, "guardar_partidas", {
   p_partidas: Object.values(PARTIDAS).map(([etapa, descripcion, cantidad, pu, mo]) => ({ id: null, etapa, requerimiento: "REGULAR", item_id: itemDe(descripcion, mo), cantidad, pu })),
   p_eliminar: [],
 });
-await rpc(gerencia, "guardar_detracciones", {
-  p_obra_id: obraId,
-  p_detracciones: Object.entries(DETRACCIONES).map(([k, porcentaje]) => ({ item_id: itemDe(PARTIDAS[k][1]), porcentaje })),
-});
+for (const d of DETRACCIONES)
+  ok(
+    await admin
+      .from("items")
+      .update({ lleva_detraccion: true, detraccion_codigo: d.codigo, detraccion_pct: d.porcentaje })
+      .in("id", d.claves.map((k) => itemDe(PARTIDAS[k][1]))),
+    "detracción de los ítems",
+  );
 await rpc(gerencia, "publicar_presupuesto", { p_obra_id: obraId });
 const partidas = ok(
   await admin.from("partidas").select("id, etapa, item_id, items(descripcion, unidad, rubro, tipo_material)").eq("obra_id", obraId),
   "partidas",
 );
 const partida = (k) => partidas.find((p) => p.etapa === PARTIDAS[k][0] && p.item_id === itemDe(PARTIDAS[k][1], PARTIDAS[k][4]));
-console.log(`Presupuesto: ${partidas.length} partidas publicadas; detracción en ${Object.entries(DETRACCIONES).map(([k, p]) => `${PARTIDAS[k][1]} (${p} %)`).join(" y ")}`);
+console.log(`Presupuesto: ${partidas.length} partidas publicadas; detracción en ${DETRACCIONES.map((d) => `${d.claves.map((k) => PARTIDAS[k][1]).join(", ")} (${d.porcentaje} %)`).join(" y ")}`);
 
 // ------------------------------------------------------------------ pasos de una orden
 let correlativo = 1;
@@ -546,7 +554,7 @@ const CASOS = [
     return n;
   }],
   ["OC con 2 rechazos previos (por un documento y por la factura), de nuevo en Tesorería", async () => {
-    const n = await crear("OC", "agregados", { bloque: 2000, rapimix: 50, arenaFina: 10, alambre: 10 });
+    const n = await crear("OC", "agregados", { bloque: 2000, rapimix: 50, clavos: 10, alambre: 10 });
     await enviarLink(n);
     await cotizar(n);
     await confirmar(n);

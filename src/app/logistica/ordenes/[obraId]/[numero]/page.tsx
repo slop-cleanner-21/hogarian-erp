@@ -3,6 +3,8 @@ import { aLaOrdenRenumerada } from "@/lib/renumeradas";
 import { constanciasDe } from "@/lib/constancias";
 import { avisosRetencionDe } from "@/lib/avisos-retencion";
 import { AvisosRetencion } from "./aviso-retencion";
+import { RevisionesDetraccion } from "./revision-detraccion";
+import { detraccionDe } from "@/lib/detraccion";
 import { cookies } from "next/headers";
 import { rechazosDeOrden } from "@/lib/rechazos";
 import { representanteContratos } from "@/lib/representante";
@@ -56,7 +58,7 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
     return data ?? [];
   })();
 
-  const [{ data: orden }, { data: items }, adjuntos, { data: cot }, { count: vistas }, { data: detracciones }, { data: parametros }] = await Promise.all([
+  const [{ data: orden }, { data: items }, adjuntos, { data: cot }, { count: vistas }, { data: parametros }] = await Promise.all([
     supabase.from("v_ordenes").select("*").eq("obra_id", Number(obraId)).eq("numero", numero).maybeSingle(),
     supabase
       .from("v_oc_items")
@@ -78,7 +80,6 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
       .eq("numero", numero)
       .eq("accion", "VER")
       .eq("ok", true),
-    supabase.from("detracciones").select("item_id, porcentaje").eq("obra_id", Number(obraId)),
     supabase.from("parametros").select("detraccion_minimo").maybeSingle(),
   ]);
   if (!orden) return aLaOrdenRenumerada("/logistica/ordenes", Number(obraId), numero);
@@ -103,6 +104,8 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
     constancias,
     { data: bloqueo },
     avisosRetencion,
+    { data: itemsDetraccion },
+    { data: revisiones },
   ] = await Promise.all([
     supabase
       .from("proveedores")
@@ -161,6 +164,14 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
     supabase.rpc("bloqueo_4ta_orden", { p_obra_id: Number(obraId), p_numero: numero }),
     // Su retención cambió y aún no se le avisó al proveedor (también detiene el pago).
     avisosRetencionDe(Number(obraId), numero),
+    // La detracción de los ítems (la define Contabilidad) y las facturas con un cambio por revisar.
+    supabase
+      .from("items")
+      .select("id, lleva_detraccion, detraccion_codigo, detraccion_pct")
+      .in("id", [...new Set((items ?? []).map((i) => i.item_id!))]),
+    comprobanteIds.length
+      ? supabase.from("detraccion_revisiones").select("comprobante_id, anterior, nueva").in("comprobante_id", comprobanteIds)
+      : Promise.resolve({ data: [] as { comprobante_id: number; anterior: number; nueva: number }[] }),
   ]);
   const retencionProveedor = {
     pct: Number(prov?.retencion_4ta_pct ?? 8),
@@ -229,7 +240,27 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
             }
           : undefined
       }
-      detracciones={Object.fromEntries((detracciones ?? []).map((d) => [d.item_id, Number(d.porcentaje)]))}
+      detracciones={Object.fromEntries((itemsDetraccion ?? []).map((i) => [i.id, detraccionDe(i)]))}
+      revisionDetraccion={
+        (revisiones ?? []).length > 0 && (
+          <RevisionesDetraccion
+            revisiones={(revisiones ?? []).map((r) => {
+              const c = (comps ?? []).find((x) => x.id === r.comprobante_id);
+              return {
+                comprobanteId: r.comprobante_id,
+                factura: c ? `${c.serie}-${c.numero}` : "",
+                total: Number(c?.total ?? 0),
+                retencion: Number(c?.retencion ?? 0),
+                anterior: Number(r.anterior),
+                nueva: Number(r.nueva),
+              };
+            })}
+            empresa={orden.empresa!}
+            obra={orden.obra!}
+            telefono={prov?.contactos?.find((c) => c.whatsapp)?.telefono ?? null}
+          />
+        )
+      }
       detraccionMinimo={Number(parametros?.detraccion_minimo ?? 700)}
       contactos={prov?.contactos ?? []}
       rechazos={rechazos}

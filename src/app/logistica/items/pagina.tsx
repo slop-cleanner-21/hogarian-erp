@@ -13,8 +13,8 @@ import { RecordarFiltros } from "@/components/recordar-filtros";
 const RUBROS_SERVICIO: Rubro[] = ["MANO OBRA", "SUBCONTRATO", "LOCACION", "PROYECTO", "FINALIZACION", "OTRO"];
 
 /**
- * Catálogo de ítems (materiales y servicios), común a Logística y Gerencia. Gerencia los crea (con la cuenta
- * contable, opcional); Logística los clasifica por tipo de material o especialidad.
+ * Catálogo de ítems (materiales y servicios), común a Logística y Gerencia. Los dos piden los nuevos (los aprueba
+ * Contabilidad); Logística los clasifica por tipo de material o especialidad.
  */
 export async function PaginaItems({ sp, sesion, modo }: { sp: Record<string, string | string[] | undefined>; sesion: Sesion; modo: "logistica" | "gerencia" }) {
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
@@ -25,13 +25,17 @@ export async function PaginaItems({ sp, sesion, modo }: { sp: Record<string, str
   const limite = limiteDe(sp);
   const orden = ordenDe(sp, ["descripcion", "unidad", "numero", "rubro"] as const, "descripcion.asc");
   const supabase = await createClient();
-  // Plan de cuentas y catálogo completo (para avisar de nombres parecidos) del ítem nuevo: lo crean Gerencia y Logística.
-  const cuentas = supabase
-    .from("cuentas_contables")
-    .select("codigo, denominacion")
-    .order("codigo")
-    .then((r) => r.data);
+  // Catálogo completo y pedidos sin resolver: para avisar de nombres parecidos al pedir un ítem.
   const catalogo = todas((a, b) => supabase.from("items").select("id, descripcion, unidad, rubro").order("id").range(a, b));
+  const pedidos = supabase
+    .from("item_solicitudes")
+    .select("id, descripcion, unidad, rubro, tolerancia_pct, tipo_material, estado, motivo_rechazo, pedido_por")
+    .in("estado", ["POR_APROBAR", "RECHAZADA"])
+    .order("pedido_at", { ascending: false })
+    .then((r) => {
+      if (r.error) throw new Error(r.error.message);
+      return r.data;
+    });
 
   let query = supabase
     .from("items")
@@ -102,7 +106,7 @@ export async function PaginaItems({ sp, sesion, modo }: { sp: Record<string, str
           rubroDefault={clase === "mat" ? "MATERIAL" : (rubro ?? "MANO OBRA")}
           tipoDefault={tipo === SIN_TIPO ? null : tipo}
           clasificar={modo === "logistica"}
-          crear={{ cuentas: (await cuentas) ?? [], catalogo: await catalogo, tolerancia: modo === "gerencia" }}
+          pedir={{ catalogo: await catalogo, pedidos: await pedidos, tolerancia: modo === "gerencia", userId: sesion.userId, admin: sesion.rol === "ADMIN" }}
         />
         <VerMas visibles={data?.length ?? 0} limite={limite} />
       </main>

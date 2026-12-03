@@ -19,6 +19,7 @@ import { avisoSuspension, type Constancia } from "@/lib/retencion";
 import type { Proveedor, TipoOrden, VPartida } from "@/lib/types";
 import { crearOrden, guardarBorradorOrden } from "../../actions";
 import { Faltan } from "@/components/ui/faltan";
+import { claveDetraccion, textoDetraccion, type DetraccionItem } from "@/lib/detraccion";
 
 type ObraOpt = { id: number; nombre: string; empresa: string };
 type ProveedorOpt = Pick<Proveedor, "id" | "ruc_o_cod" | "razon_social" | "comprobante_habitual" | "suspension_4ta_fecha"> & { constancias: Constancia[]; tipos: string[] };
@@ -69,6 +70,7 @@ export function NuevaOrden({
   partidas,
   historial,
   sinContrato = [],
+  detraccion = {},
   tiposMaterial,
   requeridos,
   atender,
@@ -89,6 +91,8 @@ export function NuevaOrden({
   historial: Venta[];
   /** OS: ítems (servicios) marcados «sin contrato». */
   sinContrato?: number[];
+  /** Ítems con detracción: una orden lleva un solo código, o ninguno. */
+  detraccion?: Record<number, DetraccionItem>;
   tiposMaterial: string[];
   /** Lo que Operaciones requirió y aún no se compra, por partida (solo indicación). */
   requeridos: Record<number, number>;
@@ -217,10 +221,20 @@ export function NuevaOrden({
   );
   const visibles = vista === "pend" ? pendientes : completas;
 
-  const todosVisiblesSel = pendientes.length > 0 && pendientes.every((p) => sel.has(p.id));
+  // Una orden lleva un solo código de detracción, o ninguno: con algo elegido, lo de otra detracción va en otra orden.
+  const claveDe = (p: VPartida) => claveDetraccion(detraccion[p.item_id ?? -1]);
+  const seleccionadas = partidas.filter((p) => sel.has(p.id));
+  const claveSel = seleccionadas.length ? claveDe(seleccionadas[0]) : null;
+  const otra = (p: VPartida) => !sel.has(p.id) && claveSel !== null && claveDe(p) !== claveSel;
+  // Solo puede venir mezclada de un borrador o de antes de que Contabilidad definiera el ítem.
+  const mezcla = new Set(seleccionadas.map(claveDe)).size > 1;
+  const base = claveSel ?? (pendientes[0] ? claveDe(pendientes[0]) : "");
+  const compatibles = pendientes.filter((p) => claveDe(p) === base);
+  const todosVisiblesSel = compatibles.length > 0 && compatibles.every((p) => sel.has(p.id));
 
   const toggle = (p: VPartida) =>
     Number(p.saldo_cant) > 0 &&
+    !otra(p) &&
     setSel((prev) => {
       const next = new Map(prev);
       if (next.has(p.id)) next.delete(p.id);
@@ -231,12 +245,11 @@ export function NuevaOrden({
   const toggleTodos = () =>
     setSel((prev) => {
       const next = new Map(prev);
-      if (todosVisiblesSel) pendientes.forEach((p) => next.delete(p.id));
-      else pendientes.forEach((p) => !next.has(p.id) && next.set(p.id, String(p.saldo_cant)));
+      if (todosVisiblesSel) compatibles.forEach((p) => next.delete(p.id));
+      else compatibles.forEach((p) => !next.has(p.id) && next.set(p.id, String(p.saldo_cant)));
       return next;
     });
 
-  const seleccionadas = partidas.filter((p) => sel.has(p.id));
   const invalidas = seleccionadas.filter((p) => {
     const c = Number(sel.get(p.id));
     return !(c > 0) || c > Number(p.saldo_cant);
@@ -492,6 +505,11 @@ export function NuevaOrden({
                   <div className="min-w-0 flex-1">
                     <div className="leading-snug">{p.descripcion}</div>
                     <MarcaAdicional requerimiento={p.requerimiento} />
+                    {(mezcla || detraccion[p.item_id ?? -1]) && (
+                      <div className={cn("num text-sm", mezcla && claveDe(p) !== claveSel ? "font-semibold text-danger" : "text-ink-3")}>
+                        {textoDetraccion(detraccion[p.item_id ?? -1])}
+                      </div>
+                    )}
                     <div className={cn("num text-sm", mal ? "font-medium text-danger" : "text-ink-3")}>
                       máx {qty(p.saldo_cant)} {p.unidad}
                     </div>
@@ -526,6 +544,7 @@ export function NuevaOrden({
                 seleccionadas.length === 0 && "partidas",
                 invalidas.length > 0 && "cantidades válidas",
                 garantiaInvalida && "retención por garantía",
+                mezcla && "una sola detracción: lo demás va en otra orden",
               ]}
             />
           }
@@ -539,6 +558,7 @@ export function NuevaOrden({
               !proveedorId ||
               seleccionadas.length === 0 ||
               invalidas.length > 0 ||
+              mezcla ||
               garantiaInvalida ||
               (tipo === "OS" && (!comprobante || !fechaInicio || inicioInvalido))
             }
@@ -685,11 +705,11 @@ export function NuevaOrden({
                     type="checkbox"
                     checked={todosVisiblesSel}
                     onChange={toggleTodos}
-                    disabled={pendientes.length === 0}
+                    disabled={compatibles.length === 0}
                     className="h-5 w-5"
                   />
                   <span className="flex-1">Seleccionar todo</span>
-                  <span className="num text-sm text-ink-3">{pendientes.length}</span>
+                  <span className="num text-sm text-ink-3">{compatibles.length}</span>
                 </label>
               )}
               <div
@@ -713,6 +733,7 @@ export function NuevaOrden({
                           type="checkbox"
                           checked={sel.has(p.id)}
                           onChange={() => toggle(p)}
+                          disabled={otra(p)}
                           className="h-5 w-5 shrink-0"
                         />
                       ) : (
@@ -723,6 +744,12 @@ export function NuevaOrden({
                         <div className="flex flex-wrap gap-x-3 text-sm text-ink-3">
                           <span>{p.etapa}</span>
                           <MarcaAdicional requerimiento={p.requerimiento} />
+                          {detraccion[p.item_id ?? -1] && !otra(p) && <span className="num">{textoDetraccion(detraccion[p.item_id ?? -1])}</span>}
+                          {vista === "pend" && otra(p) && (
+                            <span className="basis-full font-semibold text-warn">
+                              {detraccion[p.item_id ?? -1] ? "Tiene otro código de detracción" : "Sin esa detracción"}: va en otra orden
+                            </span>
+                          )}
                           {(requeridos[p.id!] ?? 0) > 0.0001 && (
                             <span className="num font-semibold text-warn">Requerido {qty(requeridos[p.id!])}</span>
                           )}

@@ -12,6 +12,7 @@ import {
   Package,
   Percent,
   Search,
+  SearchCheck,
   TrendingUp,
   Truck,
   Users,
@@ -84,6 +85,8 @@ const MODULOS: Record<ClaveModulo, { label: string; roles: Rol[]; nav: NavItem[]
     nav: [
       { href: "/contabilidad/suspensiones", label: "Suspensiones", icon: FileCheck2 },
       { href: "/contabilidad/retenciones", label: "Retenciones", icon: Percent },
+      { href: "/contabilidad/por-revisar", label: "Por revisar", icon: SearchCheck },
+      { href: "/contabilidad/items", label: "Ítems", icon: Package },
     ],
   },
   operaciones: {

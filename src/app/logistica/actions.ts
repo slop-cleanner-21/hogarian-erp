@@ -368,7 +368,7 @@ export async function guardarProveedor(input: z.input<typeof Proveedor>): Promis
   return { ok: true, data: { id: provId, suspension: data.suspension_4ta_fecha } };
 }
 
-// Prod 1: los ítems los crea Gerencia (crearItem en src/app/gerencia/actions.ts); Logística los clasifica.
+// Prod 1: los ítems nuevos se piden (pedirItem en src/app/gerencia/actions.ts) y los aprueba Contabilidad; Logística los clasifica.
 export async function actualizarTipoMaterial(itemId: number, tipo: string | null): Promise<Result> {
   const supabase = await db();
   const { error } = await supabase.from("items").update({ tipo_material: tipo }).eq("id", itemId);
@@ -496,6 +496,30 @@ export async function confirmarAvisoRetencion(input: z.input<typeof AvisoDeReten
   const { error } = await supabase.rpc("confirmar_aviso_retencion", { p_comprobante_id: p.data.comprobanteId, p_retencion: p.data.retencion });
   if (error) return fail(error.message);
   after(enviarAvisosPendientes);
+  revalidatePath("/logistica", "layout");
+  return { ok: true, data: undefined };
+}
+
+const RevisionDeDetraccion = z.object({ comprobanteId: z.number().int().positive(), vista: z.number().min(0), detraccion: z.number().min(0) });
+
+/** Logística revisó la detracción que cambió y avisó al proveedor: la orden vuelve sola a Tesorería si no le falta nada. */
+export async function confirmarDetraccion(input: z.input<typeof RevisionDeDetraccion>): Promise<Result> {
+  const p = RevisionDeDetraccion.safeParse(input);
+  if (!p.success) return fail("Revisa el monto de la detracción");
+  const supabase = await db();
+  const { error } = await supabase.rpc("confirmar_detraccion", { p_comprobante_id: p.data.comprobanteId, p_vista: p.data.vista, p_detraccion: p.data.detraccion });
+  if (error) return fail(error.message);
+  after(enviarAvisosPendientes);
+  revalidatePath("/logistica", "layout");
+  return { ok: true, data: undefined };
+}
+
+/** El proveedor emite otra factura: la actual se anula y la orden vuelve a Facturar. */
+export async function devolverFactura(comprobanteId: number): Promise<Result> {
+  if (!Number.isInteger(comprobanteId) || comprobanteId <= 0) return fail("Factura inválida");
+  const supabase = await db();
+  const { error } = await supabase.rpc("devolver_factura_por_detraccion", { p_comprobante_id: comprobanteId });
+  if (error) return fail(error.message);
   revalidatePath("/logistica", "layout");
   return { ok: true, data: undefined };
 }

@@ -28,6 +28,7 @@ const CUENTAS = [
   { clave: "gerencia", rol: "GERENCIA", nombres: "Gerencia" },
   { clave: "logistica", rol: "LOGISTICA", nombres: "E2E Logística" },
   { clave: "tesoreria", rol: "TESORERIA", nombres: "E2E Tesorería" },
+  { clave: "contabilidad", rol: "CONTABILIDAD", nombres: "E2E Contabilidad" },
   { clave: "jefe", rol: "JEFE_OPERACIONES", nombres: "E2E Jefe" },
   { clave: "admin", rol: "ADMIN", nombres: "E2E Admin" },
 ].map((c) => ({ ...c, email: `e2e.${c.clave}@hogarian.test` }));
@@ -128,6 +129,7 @@ async function limpiar(inicio) {
     delete from proveedor_cuentas where proveedor_id in (select id from _v);
     delete from proveedor_tipos_material where proveedor_id in (select id from _v);
     delete from proveedores where id in (select id from _v);
+    delete from item_solicitudes where descripcion like 'E2E CEMENTO FLUJO %' or descripcion like 'E2E PINTURA FLUJO %';
     delete from items where descripcion like 'E2E CEMENTO FLUJO %' or descripcion like 'E2E PINTURA FLUJO %';
     delete from sugerencias where created_at >= ${desde} and user_id in (${lista(uids)});
     delete from notificaciones where created_at >= ${desde}

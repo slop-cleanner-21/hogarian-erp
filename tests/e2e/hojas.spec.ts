@@ -10,7 +10,7 @@ test.describe("@ui hojas", () => {
       if (ancho) await page.setViewportSize({ width: ancho, height: alto });
       await page.getByRole("button", { name: "Nuevo material" }).click();
       const hoja = page.getByRole("dialog", { name: "Nuevo material" });
-      const boton = hoja.getByRole("button", { name: "Guardar" });
+      const boton = hoja.getByRole("button", { name: "Pedir a Contabilidad" });
       const pie = hoja.locator("footer");
       await expect(boton).toBeVisible();
       const [b, f] = [(await boton.boundingBox())!, (await pie.boundingBox())!];

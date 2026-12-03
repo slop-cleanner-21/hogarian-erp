@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FiltrosHoja } from "@/components/filtros-hoja";
 import { ordenesPorAvisar } from "@/lib/avisos-retencion";
 import { valorizaciones } from "@/lib/valorizacion";
+import { ordenesPorRevisar } from "@/lib/revisiones-detraccion";
 import { MarcaValorizacion } from "@/components/marca-valorizacion";
 import { UrlSelect } from "@/components/url-select";
 import { SearchBox, Tabs, VerMas } from "@/components/list-controls";
@@ -227,6 +228,9 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
     : Promise.resolve({ data: [] as { obra_id: number; numero: string }[] });
   // Y las órdenes cuya retención de 4ta cambió: falta avisar al proveedor.
   const porAvisarP = ordenesPorAvisar();
+  // Y aquellas cuya detracción cambió: Logística la revisa antes de que sigan.
+  const revisionesP = ordenesPorRevisar();
+  revisionesP.catch(() => {});
   const valorizacionesP = tipo === "OS" ? valorizaciones() : null;
   valorizacionesP?.catch(() => {});
   if (facturadas.length) {
@@ -271,6 +275,8 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
   const rechazada = (o: Orden) => conRechazo.has(`${o.obra_id}-${o.numero}`);
   const porAvisar = await porAvisarP;
   const avisar = (o: Orden) => porAvisar.has(`${o.obra_id}-${o.numero}`);
+  const porRevisar = await revisionesP;
+  const revisar = (o: Orden) => porRevisar.has(`${o.obra_id}-${o.numero}`);
   const conVal = valorizacionesP ? await valorizacionesP : null;
   const val = (o: Orden) => conVal?.get(`${o.obra_id}-${o.numero}`);
   const href = (o: Orden) => `/logistica/ordenes/${o.obra_id}/${encodeURIComponent(o.numero ?? "")}?tipo=${tipo}`;
@@ -278,6 +284,8 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
   const etiqueta = (o: Orden) =>
     !anulada(o) && rechazada(o)
       ? "Rechazada"
+      : !anulada(o) && revisar(o)
+      ? "Revisar detracción"
       : !anulada(o) && avisar(o)
       ? "Avisar retención"
       : !anulada(o) && o.has_alertas
@@ -288,11 +296,11 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
           ? ESTADO_LABEL[o.estado]
           : "";
   const colorEstado = (o: Orden) =>
-    anulada(o) || rechazada(o) ? "font-semibold text-danger" : avisar(o) || o.has_alertas ? "font-semibold text-warn" : "text-ink-2";
+    anulada(o) || rechazada(o) ? "font-semibold text-danger" : revisar(o) || avisar(o) || o.has_alertas ? "font-semibold text-warn" : "text-ink-2";
   // Cada pestaña ya es un estado: la fila solo lo repite en «Todas»; en las demás, solo si dice algo más
   // (sobreprecio, la guía o el contrato que falta, anulada).
   const aviso = (o: Orden): string | null =>
-    tab === "todas" || anulada(o) || rechazada(o) || avisar(o) || o.has_alertas || (o.estado === "FACTURADA" && falta.has(`${o.obra_id}-${o.numero}`)) ? etiqueta(o) : null;
+    tab === "todas" || anulada(o) || rechazada(o) || revisar(o) || avisar(o) || o.has_alertas || (o.estado === "FACTURADA" && falta.has(`${o.obra_id}-${o.numero}`)) ? etiqueta(o) : null;
   // Con una obra elegida arriba, repetirla en cada fila sobra.
   const conObra = !obra;
 
@@ -350,7 +358,7 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
           <span
             className={cn(
               "self-start rounded-full px-2.5 py-0.5 text-sm",
-              anulada(o) ? "bg-danger/10 text-danger" : avisar(o) || o.has_alertas ? "bg-warn-bg font-semibold text-warn" : "bg-sunken text-ink-2",
+              anulada(o) ? "bg-danger/10 text-danger" : revisar(o) || avisar(o) || o.has_alertas ? "bg-warn-bg font-semibold text-warn" : "bg-sunken text-ink-2",
             )}
           >
             {aviso(o)}

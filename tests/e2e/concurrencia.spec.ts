@@ -49,6 +49,7 @@ function ordenEnTesoreria(salto: number) {
         and not exists (select 1 from oc_items l join oc_items x on x.comprobante_id = l.comprobante_id
                          where l.obra_id = o.obra_id and l.numero_oc = o.numero and (x.obra_id, x.numero_oc) <> (o.obra_id, o.numero))
         and not exists (select 1 from rechazos r where r.obra_id = o.obra_id and r.numero = o.numero and r.reenviado_at is null)
+        and o.obra_id > 0 -- las obras temporales de otras pruebas llevan id negativo y las borran al terminar
       order by o.obra_id, o.numero offset ${salto} limit 1`,
   )[0];
 }
@@ -143,7 +144,7 @@ test.describe("@concurrencia varias personas sobre la misma orden", () => {
 
   test("el proveedor envía su cotización dos veces a la vez: se guarda una", async ({ baseURL }) => {
     const fila = sql(`select o.obra_id, o.numero, o.token_cotizacion from ordenes_compra o
-                       where o.token_cotizacion is not null and o.estado = 'EMITIDA' and o.cotizacion_estado = 'ENVIADA'
+                       where o.token_cotizacion is not null and o.estado = 'EMITIDA' and o.cotizacion_estado = 'ENVIADA' and o.obra_id > 0
                        order by o.obra_id, o.numero limit 1`)[0];
     test.skip(!fila, "sin links de cotización abiertos");
     const [obra, numero, token] = fila;
@@ -244,7 +245,7 @@ test.describe("@avisos la campana", () => {
       const campana = page.getByRole("link", { name: /^Avisos/ });
       await expect(campana).toHaveAccessibleName("Avisos");
       // Llegan dos avisos (como los de la base): la campana los cuenta sin recargar (Realtime).
-      const [obra, numero] = sql(`select obra_id, numero from ordenes_compra where tipo = 'OC' order by obra_id, numero limit 1`)[0];
+      const [obra, numero] = sql(`select obra_id, numero from ordenes_compra where tipo = 'OC' and obra_id > 0 order by obra_id, numero limit 1`)[0];
       sql(`insert into notificaciones (user_id, tipo, titulo, href) values
              ('${u.id}', 'E2E', 'E2E aviso uno', '/consulta/orden/${obra}/${numero}'),
              ('${u.id}', 'E2E', 'E2E aviso dos', '/consulta/orden/${obra}/${numero}')`);
@@ -332,15 +333,15 @@ test.describe("@avisos cada uno elige sus avisos", () => {
       const log = await abrir("logistica", "/avisos");
       await log.getByRole("button", { name: "Elegir avisos" }).click();
       const hojaLog = log.getByRole("dialog", { name: "Elegir avisos" });
-      await expect(hojaLog.getByRole("listitem")).toHaveText([/proveedor envió su cotización/, /Tesorería rechazó/, /agregó o aprobó un adicional/, /rechazó un adicional/, /precio del presupuesto/, /aprobó una suspensión de 4ta/, /rechazó una suspensión de 4ta/, /Cambió una retención de 4ta/]);
+      await expect(hojaLog.getByRole("listitem")).toHaveText([/proveedor envió su cotización/, /Tesorería rechazó/, /agregó o aprobó un adicional/, /rechazó un adicional/, /precio del presupuesto/, /aprobó una suspensión de 4ta/, /rechazó una suspensión de 4ta/, /Cambió una retención de 4ta/, /Cambió la detracción de una orden/, /aprobó o rechazó un ítem/]);
       for (const s of await hojaLog.getByRole("switch", { name: "Avisar" }).all()) await expect(s).toHaveAttribute("aria-checked", "true");
 
       const page = await abrir("admin", "/avisos");
       await page.getByRole("button", { name: "Elegir avisos" }).click();
       const hoja = page.getByRole("dialog", { name: "Elegir avisos" });
-      await expect(hoja.getByRole("heading", { level: 3 })).toHaveText(["Logística", "Retención de 4ta", "Tesorería", "Contabilidad", "Gerencia", "Operaciones", "Administración"]);
+      await expect(hoja.getByRole("heading", { level: 3 })).toHaveText(["Logística", "Retención de 4ta", "Tesorería", "Contabilidad", "Detracción", "Gerencia", "Operaciones", "Administración"]);
       // Los de los demás, apagados; el suyo (las sugerencias), encendido.
-      for (const area of ["Logística", "Retención de 4ta", "Tesorería", "Contabilidad", "Gerencia", "Operaciones"]) {
+      for (const area of ["Logística", "Retención de 4ta", "Tesorería", "Contabilidad", "Detracción", "Gerencia", "Operaciones"]) {
         for (const s of await hoja.getByRole("region", { name: area }).getByRole("switch", { name: "Avisar" }).all()) await expect(s).toHaveAttribute("aria-checked", "false");
       }
       await expect(hoja.getByRole("listitem", { name: "Llegó una sugerencia" }).getByRole("switch", { name: "Avisar" })).toHaveAttribute("aria-checked", "true");

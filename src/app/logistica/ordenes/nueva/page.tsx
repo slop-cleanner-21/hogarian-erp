@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { constanciasDe } from "@/lib/constancias";
+import { detraccionDe, type DetraccionItem } from "@/lib/detraccion";
 import { todas } from "@/lib/paginar";
 import { createClient, requireSesion } from "@/lib/supabase/server";
 import type { BorradorCuenta, DatosBorrador } from "@/lib/borrador-orden";
@@ -63,6 +64,7 @@ export default async function NuevaOrdenPage({ searchParams }: PageProps<"/logis
   let historial: Venta[] = [];
   let sinContrato: number[] = [];
   let atender: { numero: string; lineas: Record<number, number> } | null = null;
+  let detraccion: Record<number, DetraccionItem> = {};
   const requeridos: Record<number, number> = {};
   if (obraId) {
     partidas = data as VPartida[];
@@ -100,6 +102,14 @@ export default async function NuevaOrdenPage({ searchParams }: PageProps<"/logis
       }
     }
     historial = [...ventas.values()];
+    // Los ítems con detracción (la define Contabilidad): una orden lleva un solo código, o ninguno.
+    detraccion = Object.fromEntries(
+      (
+        await todas((a, b) =>
+          supabase.from("items").select("id, lleva_detraccion, detraccion_codigo, detraccion_pct").eq("lleva_detraccion", true).order("id").range(a, b),
+        )
+      ).map((i) => [i.id, detraccionDe(i)]),
+    );
     // OS: los servicios marcados «sin contrato» (pocos).
     if (tipo === "OS")
       sinContrato = (
@@ -152,6 +162,7 @@ export default async function NuevaOrdenPage({ searchParams }: PageProps<"/logis
       partidas={partidas}
       historial={historial}
       sinContrato={sinContrato}
+      detraccion={detraccion}
       requeridos={requeridos}
       atender={atender}
       tiposMaterial={(tiposMaterial ?? []).map((t) => t.codigo)}

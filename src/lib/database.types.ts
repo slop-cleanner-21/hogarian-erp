@@ -1060,6 +1060,168 @@ export type Database = {
         };
         Relationships: [];
       };
+      detraccion_alertas: {
+        Row: {
+          comprobante_id: number;
+          corresponde: number;
+          created_at: string;
+          id: number;
+          motivo: string;
+          observacion: string | null;
+          registrada: number;
+          revisada_at: string | null;
+          revisada_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          comprobante_id: number;
+          corresponde: number;
+          created_at?: string;
+          id?: never;
+          motivo: string;
+          observacion?: string | null;
+          registrada: number;
+          revisada_at?: string | null;
+          revisada_by?: string | null;
+        };
+        Update: {
+          comprobante_id?: number;
+          corresponde?: number;
+          created_at?: string;
+          id?: never;
+          motivo?: string;
+          observacion?: string | null;
+          registrada?: number;
+          revisada_at?: string | null;
+          revisada_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "comprobantes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_comprobantes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_expediente";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_recibos_en_espera_4ta";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_recibos_retencion";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_registro_compras";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_retencion_por_avisar";
+            referencedColumns: ["comprobante_id"];
+          },
+        ];
+      };
+      detraccion_revisiones: {
+        Row: {
+          anterior: number;
+          comprobante_id: number;
+          created_at: string;
+          created_by: string | null;
+          nueva: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          anterior: number;
+          comprobante_id: number;
+          created_at?: string;
+          created_by?: string | null;
+          nueva: number;
+        };
+        Update: {
+          anterior?: number;
+          comprobante_id?: number;
+          created_at?: string;
+          created_by?: string | null;
+          nueva?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "detraccion_revisiones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "comprobantes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "detraccion_revisiones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "v_comprobantes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "detraccion_revisiones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "v_expediente";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "detraccion_revisiones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "v_recibos_en_espera_4ta";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "detraccion_revisiones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "v_recibos_retencion";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "detraccion_revisiones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "v_registro_compras";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "detraccion_revisiones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "v_retencion_por_avisar";
+            referencedColumns: ["comprobante_id"];
+          },
+        ];
+      };
       detracciones: {
         Row: {
           item_id: number;
@@ -1521,11 +1683,88 @@ export type Database = {
         };
         Relationships: [];
       };
+      item_solicitudes: {
+        Row: {
+          descripcion: string;
+          estado: string;
+          id: number;
+          item_id: number | null;
+          motivo_rechazo: string | null;
+          pedido_at: string;
+          pedido_por: string | null;
+          pedido_rol: string | null;
+          resuelto_at: string | null;
+          resuelto_por: string | null;
+          rubro: Database["public"]["Enums"]["rubro"];
+          tipo_material: string | null;
+          tolerancia_pct: number;
+          unidad: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          descripcion: string;
+          estado?: string;
+          id?: never;
+          item_id?: number | null;
+          motivo_rechazo?: string | null;
+          pedido_at?: string;
+          pedido_por?: string | null;
+          pedido_rol?: string | null;
+          resuelto_at?: string | null;
+          resuelto_por?: string | null;
+          rubro: Database["public"]["Enums"]["rubro"];
+          tipo_material?: string | null;
+          tolerancia_pct?: number;
+          unidad: string;
+        };
+        Update: {
+          descripcion?: string;
+          estado?: string;
+          id?: never;
+          item_id?: number | null;
+          motivo_rechazo?: string | null;
+          pedido_at?: string;
+          pedido_por?: string | null;
+          pedido_rol?: string | null;
+          resuelto_at?: string | null;
+          resuelto_por?: string | null;
+          rubro?: Database["public"]["Enums"]["rubro"];
+          tipo_material?: string | null;
+          tolerancia_pct?: number;
+          unidad?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "item_solicitudes_item_id_fkey";
+            columns: ["item_id"];
+            isOneToOne: false;
+            referencedRelation: "items";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "item_solicitudes_item_id_fkey";
+            columns: ["item_id"];
+            isOneToOne: false;
+            referencedRelation: "v_items_sin_cuenta";
+            referencedColumns: ["item_id"];
+          },
+          {
+            foreignKeyName: "item_solicitudes_tipo_material_fkey";
+            columns: ["tipo_material"];
+            isOneToOne: false;
+            referencedRelation: "tipos_material";
+            referencedColumns: ["codigo"];
+          },
+        ];
+      };
       items: {
         Row: {
           cuenta_contable: string | null;
           descripcion: string;
+          detraccion_codigo: string | null;
+          detraccion_pct: number | null;
           id: number;
+          lleva_detraccion: boolean | null;
           numero: number | null;
           rubro: Database["public"]["Enums"]["rubro"];
           sin_contrato: boolean;
@@ -1537,7 +1776,10 @@ export type Database = {
         Insert: {
           cuenta_contable?: string | null;
           descripcion: string;
+          detraccion_codigo?: string | null;
+          detraccion_pct?: number | null;
           id?: number;
+          lleva_detraccion?: boolean | null;
           numero?: number | null;
           rubro: Database["public"]["Enums"]["rubro"];
           sin_contrato?: boolean;
@@ -1548,7 +1790,10 @@ export type Database = {
         Update: {
           cuenta_contable?: string | null;
           descripcion?: string;
+          detraccion_codigo?: string | null;
+          detraccion_pct?: number | null;
           id?: number;
+          lleva_detraccion?: boolean | null;
           numero?: number | null;
           rubro?: Database["public"]["Enums"]["rubro"];
           sin_contrato?: boolean;
@@ -3515,6 +3760,77 @@ export type Database = {
           },
         ];
       };
+      v_detraccion_alertas: {
+        Row: {
+          comprobante_id: number;
+          corresponde: number;
+          created_at: string;
+          fecha_emision: string;
+          id: number;
+          motivo: string;
+          numero: string;
+          observacion: string | null;
+          ordenes: Json | null;
+          proveedor: string;
+          registrada: number;
+          revisada_at: string | null;
+          ruc: string;
+          serie: string;
+          total: number;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "comprobantes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_comprobantes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_expediente";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_recibos_en_espera_4ta";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_recibos_retencion";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_registro_compras";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "detraccion_alertas_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_retencion_por_avisar";
+            referencedColumns: ["comprobante_id"];
+          },
+        ];
+      };
       v_entregas_item: {
         Row: {
           entregado: number | null;
@@ -4783,6 +5099,16 @@ export type Database = {
         Args: { p_id: number; p_motivo: string };
         Returns: undefined;
       };
+      aprobar_item: {
+        Args: {
+          p_codigo?: string;
+          p_cuenta: string;
+          p_id: number;
+          p_lleva: boolean;
+          p_porcentaje?: number;
+        };
+        Returns: number;
+      };
       archivo_link: {
         Args: { p_id: number; p_tipo: string; p_token: string };
         Returns: Json;
@@ -4844,6 +5170,14 @@ export type Database = {
         Args: { p_comprobante_id: number; p_retencion: number };
         Returns: undefined;
       };
+      confirmar_detraccion: {
+        Args: {
+          p_comprobante_id: number;
+          p_detraccion: number;
+          p_vista: number;
+        };
+        Returns: undefined;
+      };
       confirmar_precios: {
         Args: { p_numero: string; p_obra_id: number };
         Returns: undefined;
@@ -4903,6 +5237,20 @@ export type Database = {
       crear_requerimiento: {
         Args: { p_lineas: Json; p_nota: string; p_obra_id: number };
         Returns: number;
+      };
+      definir_detraccion: {
+        Args: {
+          p_codigo?: string;
+          p_item_ids: number[];
+          p_lleva: boolean;
+          p_porcentaje?: number;
+        };
+        Returns: undefined;
+      };
+      descartar_item_solicitud: { Args: { p_id: number }; Returns: undefined };
+      devolver_factura_por_detraccion: {
+        Args: { p_comprobante_id: number };
+        Returns: undefined;
       };
       editar_comprobante: {
         Args: {
@@ -4973,6 +5321,7 @@ export type Database = {
         Args: { p_cerrar: boolean };
         Returns: undefined;
       };
+      fn_comprobante_mezcla: { Args: { p_id: number }; Returns: boolean };
       fn_comprometido_ordenes_mo: {
         Args: { p_partida_id: number };
         Returns: number;
@@ -4982,17 +5331,55 @@ export type Database = {
         Returns: number;
       };
       fn_cotizacion_limite: { Args: { p_token: string }; Returns: undefined };
+      fn_definir_detraccion: {
+        Args: {
+          p_codigo: string;
+          p_item_ids: number[];
+          p_lleva: boolean;
+          p_pct: number;
+        };
+        Returns: undefined;
+      };
+      fn_detraccion_antes: { Args: { p_item_ids: number[] }; Returns: Json };
+      fn_detraccion_aplicar: { Args: { p_antes: Json }; Returns: undefined };
+      fn_detraccion_clave: {
+        Args: { p_codigo: string; p_lleva: boolean; p_pct: number };
+        Returns: string;
+      };
       fn_detraccion_sugerida: {
         Args: { p_comprobante_id: number };
         Returns: number;
       };
+      fn_detraccion_texto: {
+        Args: { p_codigo: string; p_lleva: boolean; p_pct: number };
+        Returns: string;
+      };
+      fn_exigir_cuenta: { Args: { p_cuenta: string }; Returns: undefined };
       fn_exigir_neto: {
         Args: { p_item_ids: number[]; p_total: number };
+        Returns: undefined;
+      };
+      fn_exigir_sin_mezcla: {
+        Args: { p_item_ids: number[]; p_que: string };
+        Returns: undefined;
+      };
+      fn_factura_a_facturar: {
+        Args: { p_id: number; p_motivo: string };
         Returns: undefined;
       };
       fn_faltante_partida: { Args: { p_partida_id: number }; Returns: number };
       fn_garantia_historica: {
         Args: Record<PropertyKey, never>;
+        Returns: undefined;
+      };
+      fn_notificar_persona: {
+        Args: {
+          p_cuerpo: string;
+          p_href: string;
+          p_tipo: string;
+          p_titulo: string;
+          p_user: string;
+        };
         Returns: undefined;
       };
       fn_notificar_retencion: {
@@ -5011,6 +5398,7 @@ export type Database = {
         };
         Returns: undefined;
       };
+      fn_pantalla_items: { Args: { p_rol: string }; Returns: string };
       fn_presupuesto_efectivo: {
         Args: { p_partida_id: number };
         Returns: number;
@@ -5237,6 +5625,21 @@ export type Database = {
         Args: { p_motivo: string; p_obra_id: number; p_partidas: Json };
         Returns: number;
       };
+      pedir_item: {
+        Args: {
+          p_descripcion: string;
+          p_id?: number;
+          p_rubro: Database["public"]["Enums"]["rubro"];
+          p_tipo_material?: string;
+          p_tolerancia?: number;
+          p_unidad: string;
+        };
+        Returns: number;
+      };
+      poner_cuenta_items: {
+        Args: { p_cuenta: string; p_item_ids: number[] };
+        Returns: undefined;
+      };
       poner_valorizacion: {
         Args: { p_numero: string; p_obra_id: number; p_valorizacion: number };
         Returns: undefined;
@@ -5251,6 +5654,10 @@ export type Database = {
           p_obra_id: number;
           p_orden_pago_id: number;
         };
+        Returns: undefined;
+      };
+      rechazar_item: {
+        Args: { p_id: number; p_motivo: string };
         Returns: undefined;
       };
       reemplazar_residente: {
@@ -5342,6 +5749,10 @@ export type Database = {
       };
       resolver_suspension_4ta: {
         Args: { p_aprobar: boolean; p_id: number; p_motivo?: string };
+        Returns: undefined;
+      };
+      revisar_alerta_detraccion: {
+        Args: { p_id: number; p_observacion: string };
         Returns: undefined;
       };
       revisar_solicitud: {

@@ -19,6 +19,11 @@ export const EVENTOS_AVISO: EventoAviso[] = [
   { tipo: "REENVIO", label: "Logística reenvió una orden corregida", area: "Tesorería", roles: ["TESORERIA"] },
   { tipo: "OS_PRECIO", label: "Una OS llegó con precios distintos al presupuesto", area: "Tesorería", roles: ["TESORERIA"] },
   { tipo: "SUSPENSION_POR_APROBAR", label: "Hay una suspensión de 4ta por aprobar", area: "Contabilidad", roles: ["CONTABILIDAD"] },
+  { tipo: "ITEM_POR_APROBAR", label: "Piden un ítem nuevo", area: "Contabilidad", roles: ["CONTABILIDAD"] },
+  { tipo: "DETRACCION_REVISAR", label: "Hay facturas con pagos por revisar por su detracción", area: "Contabilidad", roles: ["CONTABILIDAD"] },
+  { tipo: "DETRACCION_CAMBIO", label: "Cambió la detracción de una orden", area: "Detracción", roles: ["LOGISTICA", "TESORERIA"] },
+  // Es la respuesta a quien lo pidió: nadie se suma a la de otro.
+  { tipo: "ITEM_RESUELTO", label: "Contabilidad aprobó o rechazó un ítem que pediste", area: "Ítems", roles: ["LOGISTICA", "GERENCIA"], soloSuRol: true },
   { tipo: "SOLICITUD_ADICIONAL", label: "Logística pidió un adicional", area: "Gerencia", roles: ["GERENCIA"] },
   { tipo: "PRESUPUESTO", label: "Gerencia publicó un presupuesto", area: "Operaciones", roles: ["JEFE_OPERACIONES", "OPERACIONES"] },
   // Las sugerencias solo se leen en Admin › Sugerencias: Gerencia no puede sumarse.

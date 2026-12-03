@@ -13,9 +13,23 @@ import { cn } from "@/lib/format";
 import { parecidos } from "@/lib/parecidos";
 import type { Item, Rubro } from "@/lib/types";
 
-/** Ítem del catálogo completo (para avisar de parecidos al crear uno). */
-export type ItemCatalogo = { id: number; descripcion: string; unidad: string | null; rubro: Rubro };
-import { crearItem } from "@/app/gerencia/actions";
+/** Ítem del catálogo completo o pedido sin aprobar (para avisar de parecidos al pedir uno). */
+export type ItemCatalogo = { id: number; descripcion: string; unidad: string | null; rubro: Rubro; porAprobar?: boolean };
+
+/** Ítem pedido a Contabilidad: aún no está en el catálogo. */
+export type PedidoItem = {
+  id: number;
+  descripcion: string;
+  unidad: string;
+  rubro: Rubro;
+  tolerancia_pct: number;
+  tipo_material: string | null;
+  estado: string;
+  motivo_rechazo: string | null;
+  pedido_por: string | null;
+};
+import { descartarPedidoItem, pedirItem } from "@/app/gerencia/actions";
+import { detraccionDe, textoDetraccion } from "@/lib/detraccion";
 import { actualizarSinContrato, actualizarTipoMaterial } from "../actions";
 import { NuevoTipoSheet } from "../nuevo-tipo";
 import { Faltan } from "@/components/ui/faltan";
@@ -37,7 +51,7 @@ export function ItemsList({
   clase,
   rubroDefault,
   tipoDefault,
-  crear = null,
+  pedir = null,
   clasificar: puedeClasificar = false,
 }: {
   items: Item[];
@@ -46,12 +60,22 @@ export function ItemsList({
   clase: Clase;
   rubroDefault: Rubro;
   tipoDefault: string | null;
-  /** Gerencia: crea ítems (con la cuenta contable, opcional, de entre estas). */
-  crear?: { cuentas: { codigo: string; denominacion: string }[]; catalogo: ItemCatalogo[]; /** Solo Gerencia pone la tolerancia (Logística: 0). */ tolerancia: boolean } | null;
+  /** Pedir ítems nuevos y ver los pedidos sin resolver. */
+  pedir?: { catalogo: ItemCatalogo[]; pedidos: PedidoItem[]; /** Solo Gerencia pone la tolerancia (Logística: 0). */ tolerancia: boolean; userId: string; admin: boolean } | null;
   /** Logística: cambia el tipo de material (o la especialidad) de un ítem. */
   clasificar?: boolean;
 }) {
+  const router = useRouter();
   const [nuevo, setNuevo] = useState(false);
+  // Pedido rechazado que se está corrigiendo.
+  const [corregir, setCorregir] = useState<PedidoItem | null>(null);
+  const pedidos = (pedir?.pedidos ?? []).filter((p) => (p.rubro === "MATERIAL") === (clase === "mat"));
+  const descartar = (id: number) =>
+    startTransition(async () => {
+      const res = await descartarPedidoItem(id);
+      setError(res.ok ? null : res.error);
+      router.refresh();
+    });
   const [activo, setActivo] = useState<Item | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
@@ -88,6 +112,40 @@ export function ItemsList({
   return (
     <>
       {error && <p role="alert" className="text-danger">{error}</p>}
+      {pedidos.length > 0 && (
+        <section aria-label="Pedidos a Contabilidad" className="overflow-hidden rounded-panel border border-line bg-surface">
+          <h2 className="border-b border-line px-4 py-2 text-sm font-semibold text-ink-2">Pedidos a Contabilidad</h2>
+          <ul>
+            {pedidos.map((p) => {
+              const mio = pedir!.admin || p.pedido_por === pedir!.userId;
+              const rechazado = p.estado === "RECHAZADA";
+              return (
+                <li key={p.id} className="flex flex-col gap-1.5 border-b border-line px-4 py-3 last:border-0">
+                  <div className="flex items-baseline gap-3">
+                    <span className="min-w-0 flex-1 leading-snug">{p.descripcion}</span>
+                    <span className="shrink-0 text-sm text-ink-3">{p.unidad}</span>
+                  </div>
+                  <p className={cn("text-sm font-semibold", rechazado ? "text-danger" : "text-warn")}>
+                    {rechazado ? `Rechazado: ${p.motivo_rechazo}` : "Por aprobar"}
+                  </p>
+                  {mio && (
+                    <div className="flex gap-2">
+                      {rechazado && (
+                        <Button variant="secondary" onClick={() => setCorregir(p)}>
+                          Corregir
+                        </Button>
+                      )}
+                      <Button variant="secondary" onClick={() => descartar(p.id)}>
+                        Descartar
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <Lista
         columnas={conContrato ? "grid-cols-[1fr_auto_3.5rem]" : undefined}
         encabezado={[
@@ -114,7 +172,8 @@ export function ItemsList({
                 ) : (
                   tipoDe(i) && <div className="text-sm text-ink-3">{tipoDe(i)}</div>
                 )}
-                {crear && i.cuenta_contable && <div className="num text-sm text-ink-3">Cuenta {i.cuenta_contable}</div>}
+                {i.cuenta_contable && <div className="num text-sm text-ink-3">Cuenta {i.cuenta_contable}</div>}
+                {i.lleva_detraccion && <div className="num text-sm text-ink-3">{textoDetraccion(detraccionDe(i))}</div>}
               </div>
               <span className="shrink-0 text-sm text-ink-3">{i.unidad}</span>
             </button>
@@ -136,7 +195,7 @@ export function ItemsList({
         ))}
         {items.length === 0 && <li className="px-4 py-10 text-center text-ink-3">Sin resultados</li>}
       </Lista>
-      {crear && (
+      {pedir && (
         <Button
           aria-label={clase === "mat" ? "Nuevo material" : "Nuevo servicio"}
           onClick={() => setNuevo(true)}
@@ -164,17 +223,21 @@ export function ItemsList({
           onClose={() => setNuevoTipo(null)}
         />
       )}
-      {nuevo && crear && (
+      {(nuevo || corregir) && pedir && (
         <NuevoItemSheet
-          cuentas={crear.cuentas}
-          catalogo={crear.catalogo}
-          conTolerancia={crear.tolerancia}
+          key={corregir?.id ?? "nuevo"}
+          pedido={corregir}
+          catalogo={[...pedir.catalogo, ...pedir.pedidos.filter((p) => p.estado === "POR_APROBAR").map((p) => ({ ...p, id: -p.id, porAprobar: true }))]}
+          conTolerancia={pedir.tolerancia}
           unidades={unidades}
           tipos={tipos}
           clase={clase}
           rubroDefault={rubroDefault}
           tipoDefault={tipoDefault}
-          onClose={() => setNuevo(false)}
+          onClose={() => {
+            setNuevo(false);
+            setCorregir(null);
+          }}
         />
       )}
     </>
@@ -182,7 +245,7 @@ export function ItemsList({
 }
 
 function NuevoItemSheet({
-  cuentas,
+  pedido,
   catalogo,
   conTolerancia,
   unidades,
@@ -192,7 +255,7 @@ function NuevoItemSheet({
   tipoDefault,
   onClose,
 }: {
-  cuentas: { codigo: string; denominacion: string }[];
+  pedido: PedidoItem | null;
   catalogo: ItemCatalogo[];
   conTolerancia: boolean;
   unidades: string[];
@@ -203,12 +266,11 @@ function NuevoItemSheet({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const [descripcion, setDescripcion] = useState("");
-  const [unidad, setUnidad] = useState<string | null>(null);
-  const [rubro, setRubro] = useState<Rubro>(rubroDefault);
-  const [tipo, setTipo] = useState<string>(tipoDefault ?? SIN_TIPO);
-  const [tolerancia, setTolerancia] = useState("5");
-  const [cuenta, setCuenta] = useState<string | null>(null);
+  const [descripcion, setDescripcion] = useState(pedido?.descripcion ?? "");
+  const [unidad, setUnidad] = useState<string | null>(pedido?.unidad ?? null);
+  const [rubro, setRubro] = useState<Rubro>(pedido?.rubro ?? rubroDefault);
+  const [tipo, setTipo] = useState<string>((pedido ? pedido.tipo_material : tipoDefault) ?? SIN_TIPO);
+  const [tolerancia, setTolerancia] = useState(pedido ? String(Math.round(Number(pedido.tolerancia_pct) * 10000) / 100) : "5");
   // Ítems con nombre parecido (para no duplicar); con uno igual no se guarda.
   const similares = useMemo(() => parecidos(descripcion, catalogo), [descripcion, catalogo]);
   const igual = similares.find((p) => p.igual);
@@ -217,13 +279,13 @@ function NuevoItemSheet({
 
   const guardar = () =>
     startTransition(async () => {
-      const res = await crearItem({
+      const res = await pedirItem({
+        id: pedido?.id ?? null,
         descripcion,
         unidad: unidad ?? "",
         rubro,
         tolerancia_pct: conTolerancia ? Number(tolerancia) / 100 : 0,
         tipo_material: tipo === SIN_TIPO ? null : tipo,
-        cuenta_contable: cuenta,
       });
       if (!res.ok) return setError(res.error);
       onClose();
@@ -234,12 +296,12 @@ function NuevoItemSheet({
     <Sheet
       open
       onClose={onClose}
-      title={clase === "mat" ? "Nuevo material" : "Nuevo servicio"}
+      title={pedido ? "Corregir pedido" : clase === "mat" ? "Nuevo material" : "Nuevo servicio"}
       footer={
         <div className="flex flex-col gap-2">
           <Faltan items={[!descripcion.trim() && "descripción", !unidad && "unidad", !!igual && "otro nombre: ya existe"]} />
           <Button size="lg" onClick={guardar} disabled={pending || !descripcion.trim() || !unidad || !!igual}>
-            Guardar
+            Pedir a Contabilidad
           </Button>
         </div>
       }
@@ -260,6 +322,7 @@ function NuevoItemSheet({
                   <span className="shrink-0 text-[13px] text-ink-3">
                     {item.unidad}
                     {item.rubro !== "MATERIAL" && ` · ${item.rubro}`}
+                    {item.porAprobar && " · por aprobar"}
                   </span>
                 </li>
               ))}
@@ -292,16 +355,6 @@ function NuevoItemSheet({
             value={tipo}
             onChange={setTipo}
             options={opcionesTipo(tipos)}
-          />
-        </Field>
-        <Field label="Cuenta contable (opcional)">
-          <SearchSelect
-            label="Cuenta contable"
-            value={cuenta}
-            onChange={setCuenta}
-            placeholder="Sin cuenta"
-            multilinea
-            options={cuentas.map((c) => ({ value: c.codigo, label: `${c.codigo} · ${c.denominacion}` }))}
           />
         </Field>
         {error && <p role="alert" className="text-danger">{error}</p>}

@@ -6,7 +6,7 @@ import { sql, sql1, sqlScript, uidDe, fotoSuspension } from "./lib";
 //   · Retención de 4ta: solo recibos por honorarios de más de S/ 1,500, por el % del proveedor, salvo suspensión
 //     vigente (del mismo año y desde su fecha). La calcula la base; si llega otra, la rechaza diciendo cuál es.
 //   · Detracción: solo facturas de más del mínimo (S/ 700; 700 exactos no) con ítems que la llevan; si corresponde,
-//     no puede ser 0 (Logística puede ajustar el monto al de la factura).
+//     no puede ser 0 (Logística puede ajustar el monto al de la factura). Va al sol.
 //   · OS: factura o recibo por honorarios; con el otro, el contrato se regenera en la misma transacción.
 
 type Caso = { sql: string[]; leer?: string };
@@ -79,30 +79,22 @@ function registrar(o: Orden, tipo: string, total: number, extra: { retencion?: n
     ${total}, ${ret}, 'e2e/impuestos.pdf', array[${o.items.join(",")}]::bigint[], ${det})`;
 }
 
-/** Un ítem de la orden lleva detracción del 10 % (en la obra de la orden). */
-const conDetraccion = (o: Orden) => `insert into detracciones (obra_id, item_id, porcentaje)
-    select ${o.obra}, p.item_id, 10 from oc_items l join partidas p on p.id = l.partida_id where l.id = ${o.items[0]}
-    on conflict (obra_id, item_id) do update set porcentaje = 10;`;
+/** Los ítems de la orden, como los define Contabilidad. */
+const itemsDe = (o: Orden) => `select p.item_id from oc_items l join partidas p on p.id = l.partida_id where l.obra_id = ${o.obra} and l.numero_oc = '${o.numero}'`;
+
+/** Todos los ítems de la orden llevan detracción del 10 % (el mismo código: no se mezclan). */
+const conDetraccion = (o: Orden) => `update items set lleva_detraccion = true, detraccion_codigo = '037', detraccion_pct = 10 where id in (${itemsDe(o)});`;
 
 /** Sin detracción en ningún ítem de la orden. */
-const sinDetraccion = (o: Orden) => `delete from detracciones d using oc_items l join partidas p on p.id = l.partida_id
-    where l.obra_id = ${o.obra} and l.numero_oc = '${o.numero}' and d.obra_id = l.obra_id and d.item_id = p.item_id;`;
+const sinDetraccion = (o: Orden) => `update items set lleva_detraccion = false, detraccion_codigo = null, detraccion_pct = null where id in (${itemsDe(o)});`;
 
 /** Proveedor con su % de 4ta y su suspensión (fecha SQL o null). */
 const proveedor = (o: Orden, pct: number, suspension: string | null) =>
   `update proveedores set retencion_4ta_pct = ${pct}, suspension_4ta_fecha = ${suspension ?? "null"},
      suspension_4ta_path = ${suspension ? "'proveedores/e2e/suspension.pdf'" : "null"}, suspension_4ta_operacion = null where id = ${o.proveedor};`;
 
-/**
- * Lo que pesa el ítem con detracción en la orden (el parcial de todas sus líneas sobre el total), para calcular la
- * esperada. Una orden puede tener el mismo ítem en varias líneas (partidas de etapas distintas): todas la llevan.
- */
-const peso = (o: Orden) =>
-  Number(
-    sql1(`select sum(parcial) filter (where item_id = (select item_id from v_oc_items_calc where id = ${o.items[0]})) / sum(parcial)
-            from v_oc_items_calc where obra_id = ${o.obra} and numero_oc = '${o.numero}'`),
-  );
-const esperada = (o: Orden, total: number) => Math.round(total * peso(o) * 10) / 100;
+/** El 10 % del total, al sol (de .50 para arriba sube). */
+const esperada = (total: number) => Math.floor(total * 0.1 + 0.5 + 1e-7);
 
 test.describe("@impuestos retención de 4ta, detracción y comprobante de OS en la base", () => {
   test.beforeEach(async ({}, info) => {
@@ -128,12 +120,12 @@ test.describe("@impuestos retención de 4ta, detracción y comprobante de OS en 
     );
     expect(r[0], `factura de S/ ${minimo}`).toEqual(["ok", "0.00", "0.00"]);
     expect(r[1][0]).toBe("ok");
-    expect(Number(r[1][1]), "factura de un céntimo más").toBeCloseTo(esperada(o!, minimo + 0.01), 2);
+    expect(Number(r[1][1]), "factura de un céntimo más").toBeCloseTo(esperada(minimo + 0.01), 2);
     expect(Number(r[1][1])).toBeGreaterThan(0);
     expect(r[2], "bajo el mínimo no se acepta una detracción").toEqual(["error", "Este comprobante no lleva detracción"]);
     expect(r[3][0], "si corresponde, no puede ser 0").toBe("error");
     expect(r[3][1]).toMatch(/^Esta factura lleva detracción \(S\/ [\d,]+\.\d\d\)$/);
-    expect(r[4], "el monto de la factura (ajustado por Logística)").toEqual(["ok", "123.45", "0.00"]);
+    expect(r[4], "el monto de la factura (ajustado por Logística), al sol").toEqual(["ok", "123.00", "0.00"]);
     expect(r[5], "un recibo por honorarios nunca").toEqual(["error", "Este comprobante no lleva detracción"]);
     expect(r[6]).toEqual(["ok", "0.00", "0.00"]);
     expect(r[7], "una boleta tampoco").toEqual(["ok", "0.00", "0.00"]);
@@ -218,7 +210,7 @@ test.describe("@impuestos retención de 4ta, detracción y comprobante de OS en 
          insert into adjuntos (obra_id, numero_oc, tipo, path, nombre) values (${o!.obra}, '${o!.numero}', 'CONTRATO', 'e2e/contrato.pdf', 'Contrato firmado');`,
     );
     expect(r[0][0]).toBe("ok");
-    expect(Number(r[0][1]), "factura de S/ 5,000").toBeCloseTo(esperada(o!, 5000), 2);
+    expect(Number(r[0][1]), "factura de S/ 5,000").toBeCloseTo(esperada(5000), 2);
     expect(r[0][2]).toBe("0.00");
     expect(r[1], "recibo de S/ 5,000").toEqual(["ok", "0.00", "400.00"]);
     expect(r[2]).toEqual(["error", "El comprobante de una OS es factura o recibo por honorarios"]);
@@ -260,7 +252,7 @@ test.describe("@impuestos retención de 4ta, detracción y comprobante de OS en 
     expect(r[4], "de factura a recibo: sin detracción, con retención").toEqual(["ok", "0.00", "400.00"]);
     expect(r[5], "bajo el mínimo: sin detracción").toEqual(["ok", "0.00", "0.00"]);
     expect(r[6][0]).toBe("ok");
-    expect(Number(r[6][1]), "sobre el mínimo: con la calculada").toBeCloseTo(esperada(o!, 5000), 2);
+    expect(Number(r[6][1]), "sobre el mínimo: con la calculada").toBeCloseTo(esperada(5000), 2);
     expect(r[7], "sin cambios que la afecten").toEqual(["ok", "0.00", "160.00"]);
 
     const os = ordenPorFacturar("OS");

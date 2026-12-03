@@ -90,6 +90,9 @@ const LECTURA = tabla(`
   retenciones                  T   T   T   0   T   T   0   0
   retencion_observaciones      0   T   0   0   0   0   0   0
   detracciones                 T   T   T   0   T   T   0   0
+  detraccion_alertas           0   T   0   0   0   0   0   0
+  detraccion_revisiones        T   T   T   0   T   0   0   0
+  item_solicitudes             T   T   0   0   T   0   0   0
   parametros                   T   T   T   T   T   0   0   T
   solicitud_adjuntos           0   0   0   0   T   T   0   0
   solicitudes                  0   0   0   0   T   T   0   T
@@ -155,7 +158,15 @@ const RPC: Record<string, string> = {
   resolver_adicionales: "GER",
   guardar_precios: "LOG",
   guardar_retenciones: "GER",
-  guardar_detracciones: "GER",
+  definir_detraccion: "CON",
+  poner_cuenta_items: "CON",
+  confirmar_detraccion: "LOG",
+  devolver_factura_por_detraccion: "LOG",
+  revisar_alerta_detraccion: "CON",
+  pedir_item: "LOG GER",
+  aprobar_item: "CON",
+  rechazar_item: "CON",
+  descartar_item_solicitud: "LOG GER",
   guardar_detraccion_minimo: "GER",
   marcar_cotizacion_enviada: "LOG",
   marcar_guia_anulada: "LOG",

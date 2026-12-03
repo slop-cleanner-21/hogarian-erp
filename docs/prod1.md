@@ -15,9 +15,9 @@ código del MVP se toca lo mínimo, para que los cherry-picks entren sin conflic
 | Rol | Qué tiene |
 |---|---|
 | **Tesorería** | Aprobación y pago de OC y OS (sin órdenes de pago de Contabilidad). Presupuesto de la obra enfocado en lo pagado y lo pendiente de pago. |
-| **Logística** | OC, OS, proveedores, transportistas e ítems (los crea, sin tolerancia, y los clasifica). Sin la pestaña Requerimientos ni nada de residentes. Registra la guía de remisión y crea las OS de mano de obra. Pide adicionales, que aprueba Gerencia. |
-| **Gerencia** | Obras: carga y publica presupuestos, con sus detracciones, el mínimo del SPOT y los adicionales (los agrega directo o aprueba los que pide Logística). Seguimiento (la misma vista que el del Jefe de Operaciones, con subtotales y total en S/), órdenes e **ítems** (también los crea, con su tolerancia). |
-| **Jefe de Contabilidad** | Suspensiones de 4ta por aprobar, Retenciones y consulta de órdenes. No paga ni crea órdenes: lo que el MVP le dejaba escribir está cerrado en la base (`fn_cierre_mvp_contabilidad`; migración `prod1_suspension_aprobacion`). No hay Asistente. |
+| **Logística** | OC, OS, proveedores, transportistas e ítems (los pide a Contabilidad, sin tolerancia, y los clasifica). Sin la pestaña Requerimientos ni nada de residentes. Registra la guía de remisión y crea las OS de mano de obra. Pide adicionales, que aprueba Gerencia. Revisa la detracción de sus facturas cuando Contabilidad la cambia. |
+| **Gerencia** | Obras: carga y publica presupuestos, con el mínimo del SPOT y los adicionales (los agrega directo o aprueba los que pide Logística). Seguimiento (la misma vista que el del Jefe de Operaciones, con subtotales y total en S/), órdenes e **ítems** (también los pide a Contabilidad, con su tolerancia). |
+| **Jefe de Contabilidad** | Suspensiones de 4ta por aprobar, Retenciones, **Ítems** (aprueba los nuevos y define su cuenta contable y su detracción), **Por revisar** (facturas con pagos afectadas por un cambio de detracción) y consulta de órdenes. No paga ni crea órdenes: lo que el MVP le dejaba escribir está cerrado en la base (`fn_cierre_mvp_contabilidad`; migración `prod1_suspension_aprobacion`). No hay Asistente. |
 | **Jefe de Operaciones** | Solo el seguimiento de compras de Logística, sin nada de dinero ni contable: ni montos ni P.U. en pantalla, y la base no le da las tablas con precios, montos o datos contables (órdenes, partidas, ítems, proveedores, parámetros, adjuntos, valorizaciones). Su seguimiento sale de vistas sin montos (`v_seguimiento_partida`, `v_entregas_partida`; migración `prod1_operaciones_sin_dinero`). |
 | **Ingeniero de Operaciones** | Exactamente lo mismo que el Jefe: solo ver el seguimiento. Para la base es un Jefe (`rol_actual()` / `rol_en()` lo tratan como `JEFE_OPERACIONES`, migración `prod1_ing_operaciones`), así hereda todas sus restricciones; en `perfiles` queda su rol (`OPERACIONES`), para migrar al MVP. |
 | Admin | Todo lo anterior y **Usuarios** (`/admin`, desde su menú). |
@@ -170,10 +170,34 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   - Los históricos ya pagados no alertan y solo están en su pestaña; con saldo por pagar siguen las reglas normales.
   - En un recibo pagado Contabilidad puede dejar una observación (`retencion_observaciones`, solo por `observar_retencion`, queda
     en la auditoría): no cambia el pago. Contabilidad no edita retenciones.
-- **Detracción** (SPOT): solo la llevan las facturas (OC y OS) de más de S/ 700 (700 exactos no), en los ítems que marca
-  Gerencia; un recibo por honorarios nunca la lleva. La base la hace cumplir: si no corresponde (otro comprobante, bajo el mínimo o sin ítems que la lleven) no
-  acepta ninguna; si corresponde, no puede ser 0 (Logística puede ajustar el monto al de la factura). Al corregir el
-  comprobante, se quita o se calcula según el nuevo tipo y total.
+- **Detracción** (SPOT; migración `prod1_items_detraccion`, `src/lib/detraccion.ts`): la define **Contabilidad en el ítem**, para
+  todas las obras: «Lleva» (código SPOT y %), «No lleva» o **sin definir** (los que ya estaban; cuenta como que no lleva). Dos ítems
+  con el mismo código tienen siempre el mismo %: al cambiarlo en uno cambia en todos. Solo la llevan las facturas (OC y OS) de **más**
+  de S/ 700 (700 exactos no; el mínimo lo sigue poniendo Gerencia en Obras); un recibo por honorarios nunca. **Va al sol** (de .50
+  para arriba sube). La base la hace cumplir: si no corresponde no acepta ninguna; si corresponde, no puede ser 0 (Logística puede
+  ajustar el monto al de la factura). Gerencia ya no marca detracciones por obra: la tabla `detracciones` queda solo como historia.
+  - **No se mezcla:** una orden y una factura llevan **un solo código, o ninguno** (los que no llevan y los sin definir van juntos).
+    En Nueva OC / OS los incompatibles se desactivan («Tiene otro código de detracción: va en otra orden»), al facturar se elige un
+    grupo y la base lo rechaza, diciendo qué ítem tiene que definir Contabilidad. Una orden anterior que mezcla se factura por
+    separado. No se revisan las cargas del Excel, los históricos ni la OS de retenciones.
+  - **Cuando Contabilidad define, cambia o quita** una detracción, cada factura vigente de más de S/ 700 sigue su caso (siempre se
+    avisa a Logística):
+
+    | La factura | Qué pasa |
+    |---|---|
+    | Aún no registrada | Se calcula sola al registrarla |
+    | Sin pagar (en Guía / Contrato o en Tesorería) | Se recalcula, la orden sale de Tesorería (no se anula) y queda **por revisar de Logística** |
+    | Sin pagar y queda mezclando códigos | Se anula y la orden vuelve a **Facturar** |
+    | Con algún pago, contabilizada o de órdenes ya pagadas | No se toca: va a **Contabilidad › Por revisar** |
+    | Histórica ya pagada | Nada |
+
+  - **Revisión de Logística** (bloque en la orden; «Revisar detracción» en la lista): detracción antes y ahora (editable), lo que se
+    le pagará y el mensaje de WhatsApp. **«Confirmar envío»** (`confirmar_detraccion`) la devuelve sola a Tesorería; **«Volver a
+    Facturar»** anula la factura si el proveedor emite otra. Mientras tanto la base no deja enviarla ni pagarla. Si la factura se
+    corrige, la revisión muestra el monto que quedó.
+  - **Por revisar** (`/contabilidad/por-revisar`): la detracción registrada y la que correspondería (o que quedó mezclada).
+    Contabilidad la marca revisada con una observación; no cambia el pago.
+  - **Depositar** la detracción no está en prod 1.
 - **OS de mano de obra:** Logística las crea directo, como una OS de subcontrato (sin avances,
   valorizaciones ni retenciones). El seguimiento de mano de obra usa el mismo recorrido que el de
   los subcontratos.
@@ -274,12 +298,16 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   de PROVEED e ITEMS) no los encuentran y dan #N/D. Revisado abriéndolo en Excel (`tests/audit/excel-recalc.ps1`, local): sin errores salvo 30
   `#REF!` que ya trae la hoja FILTRO del original. Pesa más de lo que una respuesta del servidor permite: se guarda y se baja con un enlace
   de 2 minutos. Queda en la auditoría. El Jefe y el Ingeniero de Operaciones no lo tienen (lleva lo financiero).
-- **Ítems:** los crean Gerencia y Logística (Gerencia › Ítems y Logística › Ítems, la misma lista). Al crearlo se puede
-  elegir la **cuenta contable** del ítem (la del asiento de compra), opcional; por eso las dos leen el plan de cuentas.
-  La tolerancia de sobreprecio la pone solo Gerencia: el ítem de Logística nace con 0, también en la base (`items_insert`,
-  migración `prod1_logistica_items`). Logística sigue clasificando el tipo de material o la especialidad.
+- **Ítems:** Gerencia y Logística los **piden** (Gerencia › Ítems y Logística › Ítems, la misma lista; `pedir_item`) y existen recién
+  cuando **Contabilidad los aprueba** poniendo la **cuenta contable** (clase 9, obligatoria) y la **detracción** (Lleva / No lleva);
+  la base ya no deja crearlos directo. Si lo rechaza, con motivo, quien lo pidió lo corrige y reenvía, o lo descarta («Pedidos a
+  Contabilidad», `item_solicitudes`). La tolerancia de sobreprecio la pone solo Gerencia: la de un pedido de Logística es 0, también en
+  la base. Logística sigue clasificando el tipo de material o la especialidad.
+  - **Contabilidad › Ítems** (`/contabilidad/items`): «Por aprobar», «Sin definir» (con su contador) y «Todos»; se pueden marcar
+    varios y ponerles la cuenta o la detracción de una vez. Los códigos ya usados muestran su %.
   Al escribir la descripción, la hoja muestra los ítems ya existentes con nombre parecido (sin importar
-  mayúsculas, tildes ni el orden de las palabras; `src/lib/parecidos.ts`); con uno igual no deja guardar.
+  mayúsculas, tildes ni el orden de las palabras; `src/lib/parecidos.ts`), también los pedidos que esperan; con uno igual no deja
+  pedirlo.
 - **Requerimientos:** no existen. En el seguimiento, «Por requerir» pasa a «Por comprar» (o «Por
   contratar») y desaparece «Requerido sin comprar».
 - **Tesorería › Pagos:** arriba, la misma fila del presupuesto: empresa por su logo, obra (fuera de
@@ -331,7 +359,10 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   - Gerencia: adicional pedido por Logística (a Adicionales, para aprobarlo);
   - Tesorería: **orden nueva por pagar** («Nueva OC N por pagar · obra», con el proveedor) y orden reenviada corregida
     (al pago); OS con precios distintos al presupuesto;
-  - Contabilidad: suspensión de 4ta por aprobar (a Suspensiones);
+  - Contabilidad: suspensión de 4ta por aprobar (a Suspensiones), ítem pedido (a Ítems) y facturas con pagos afectadas por un
+    cambio de detracción (a Por revisar);
+  - quien pidió un ítem: aprobado o rechazado (a sus ítems);
+  - cambio de detracción: Logística (a cada orden afectada) y Tesorería (si una orden salió de Tesorería);
   - Logística: cambió una retención de 4ta, por avisar al proveedor (a la orden);
   - suspensión de 4ta aprobada: a Tesorería (al pago, si espera una sola orden) y a Logística (al proveedor); rechazada: a
     Logística, con el motivo;
@@ -483,10 +514,8 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
 
 ### Heredado del MVP (ya implementado)
 
-- **Detracciones:** Gerencia marca, por obra e ítem, cuáles llevan detracción. Ninguno la lleva por
-  defecto; al marcarlo entra con 5 % y se puede editar. No se propone si la factura no pasa el mínimo
-  (S/ 700, configurable por Gerencia). Tesorería paga el total menos retención y detracción; la
-  detracción solo queda registrada (en el MVP la paga Contabilidad).
+- **Detracciones:** en el MVP las marca Gerencia por obra; en prod 1 las define Contabilidad en el ítem (ver «Detracción»).
+  Tesorería paga el total menos retención y detracción; la detracción solo queda registrada (en el MVP la paga Contabilidad).
 - **Rechazo de Tesorería** (prod 1): Tesorería elige **qué hay que corregir** y la orden vuelve solo hasta ahí
   (antes, siempre a «Cotizando», y había que reconfirmar precios que estaban bien). El motivo es obligatorio.
 
@@ -527,10 +556,20 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   suspensión quedan sin poder pagarse). Al aplicarla dejan de aplicar las suspensiones sin PDF (al 03/12/2026, 47 de 53; las 6 con
   PDF quedan por aprobar) y vuelve la retención a sus recibos sin pagar. La migración y el código van juntos: no subir uno sin el otro.
   Con ella va `prod1_retenciones_aviso`: los recibos que recuperen su retención quedan por avisar al proveedor antes de pagarse.
+- **Subir `prod1_valorizacion` y `prod1_items_detraccion`:** las cuatro migraciones desde `prod1_suspension_aprobacion` van juntas con
+  el código (sin `prod1_valorizacion`, por ejemplo, fallan las listas de OS de Logística y de Tesorería). Sin la cuenta del Jefe de
+  Contabilidad, los pedidos de ítems nuevos solo los puede aprobar el Admin.
+  - Las marcas de detracción por obra pasan al ítem, sin código: Contabilidad los completa. El resto del catálogo queda «Sin
+    definir» y no lleva detracción hasta que lo defina.
+  - Efecto sobre las facturas (revisado en solo lectura el 03/12/2026; **volver a revisar antes de aplicar**): los dos ítems marcados
+    (ARENA GRUESA y GRAVILLA, 10 %) pasan a valer en todas las obras. De 3 facturas no históricas ya pagadas, 2 quedarían en «Por
+    revisar» y 1 no cambia; las 29 históricas pagadas no cambian; ninguna se anula ni sale de Tesorería. Hay 1 orden abierta (en
+    cotización) que junta uno de esos ítems con otros: se factura por separado.
 - **Al traer el módulo de Contabilidad completo (rama `contabilidad`):** esta migración tiene fecha posterior a las de la rama y su
   `rol_prod1` pisa el de la rama (no incluye al Asistente, que no habrá). Llamar `fn_cierre_mvp_contabilidad(false)`, quitar el
   disparador `notificaciones_sin_pantalla` y ampliar las rutas de Contabilidad en `src/lib/prod1.ts` y en la navegación. Los nombres de
-  `prod1_retenciones_aviso` no chocan con los de la rama (revisado el 03/12/2026).
+  `prod1_retenciones_aviso` no chocan con los de la rama (revisado el 03/12/2026). La rama agrega `items.detraccion_codigo` sin
+  `if not exists` (aquí ya existe): hacerlo condicional. Su `codigos_detraccion` lee la tabla `detracciones`: no borrarla.
 - **Observaciones de datos:**
   - El Excel trae una OC 1000139 de Virgen del Mar que en Soluflex LO es la OC 100139 (error de tipeo); se deja como en el Excel.
     Desde el 17/11/2026 ya no mueve la numeración (ver «N° de orden»).

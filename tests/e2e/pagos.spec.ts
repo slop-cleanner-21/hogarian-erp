@@ -1,44 +1,12 @@
 import { expect, test } from "./fixtures";
 import { sql, sql1, sqlScript, uidDe, uidSql } from "./lib";
+import { armarOrden } from "./lib-detraccion";
 
-// Detracciones (Gerencia las marca, Logística las ve al facturar, Tesorería paga el neto), rechazo con
+// Detracciones (las define Contabilidad en el ítem, Logística las ve al facturar, Tesorería paga el neto), rechazo con
 // factura nueva e historial de rechazos, y el pago visible en las etapas siguientes de la orden.
 // Lo que se escribe en la base se revierte en la misma prueba.
 
 const dinero = (n: number) => n.toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-test.describe("@pagos @gerencia detracciones en el presupuesto", () => {
-  test("agregar un ítem con detracción toma 5 %, se guarda y se puede quitar", async ({ abrir, revisarPantalla }, info) => {
-    // Una obra de la carga (no una que otra prueba esté creando en paralelo).
-    const [obraId] = sql("select id from obras where estado <> 'CERRADA' and presupuesto_estado = 'PUBLICADO' and nombre not like 'E2E %' and nombre not like 'AUDIT%' order by id desc limit 1")[0];
-    // Un ítem distinto por proyecto (corren en paralelo).
-    const salto = info.project.name === "m360" ? 1 : 0;
-    const [itemId, descripcion] = sql(
-      `select i.id, i.descripcion from items i where i.id in (select item_id from partidas where obra_id = ${obraId})
-         and not exists (select 1 from detracciones d where d.obra_id = ${obraId} and d.item_id = i.id)
-       order by i.descripcion limit 1 offset ${salto}`,
-    )[0];
-    try {
-      const page = await abrir("gerencia", `/gerencia/obras/${obraId}`);
-      const seccion = page.getByRole("region", { name: "Detracciones" });
-      await seccion.getByRole("button", { name: "Agregar ítem con detracción" }).click();
-      const hoja = page.locator("dialog[open]").last();
-      await hoja.locator("input[type=search]").fill(descripcion.slice(0, 25));
-      await hoja.getByRole("option", { name: descripcion, exact: true }).first().click();
-      const campo = seccion.getByRole("spinbutton", { name: `Detracción de ${descripcion}`, exact: true });
-      await expect(campo).toHaveValue("5");
-      await campo.fill("4");
-      await seccion.getByRole("button", { name: "Guardar detracciones" }).click();
-      await expect.poll(() => sql1(`select porcentaje from detracciones where obra_id = ${obraId} and item_id = ${itemId}`), { timeout: 15_000 }).toBe("4.00");
-      await revisarPantalla(page);
-      await seccion.getByRole("button", { name: `Quitar la detracción de ${descripcion}` }).click();
-      await seccion.getByRole("button", { name: "Guardar detracciones" }).click();
-      await expect.poll(() => sql1(`select count(*) from detracciones where obra_id = ${obraId} and item_id = ${itemId}`), { timeout: 15_000 }).toBe("0");
-    } finally {
-      sql(`delete from detracciones where obra_id = ${obraId} and item_id = ${itemId}`);
-    }
-  });
-});
 
 test.describe("@pagos @gerencia mínimo de la detracción", () => {
   test("Gerencia cambia desde qué monto una factura lleva detracción", async ({ abrir, revisarPantalla }) => {
@@ -58,45 +26,22 @@ test.describe("@pagos @gerencia mínimo de la detracción", () => {
 });
 
 test.describe("@pagos @logistica detracción al registrar la factura", () => {
-  test("la factura con ítems que llevan detracción la propone calculada", async ({ abrir }, info) => {
-    const salto = info.project.name === "m360" ? 1 : 0;
-    const [obraId, numero] = sql(
-      `select o.obra_id, o.numero from ordenes_compra o join proveedores p on p.id = o.proveedor_id
-        where o.estado = 'PRECIOS_CONFIRMADOS' and o.tipo = 'OC'
-          and exists (select 1 from oc_items l where l.obra_id = o.obra_id and l.numero_oc = o.numero and l.comprobante_id is null)
-          and (select sum(c.parcial) from v_oc_items_calc c where c.obra_id = o.obra_id and c.numero_oc = o.numero and c.comprobante_id is null)
-              > (select detraccion_minimo from parametros) + 500
-        order by o.obra_id, o.numero limit 1 offset ${salto}`,
-    )[0];
-    const [itemId] = sql(
-      `select p.item_id from oc_items l join partidas p on p.id = l.partida_id
-        where l.obra_id = ${obraId} and l.numero_oc = '${numero}' and l.comprobante_id is null order by l.id limit 1`,
-    )[0];
-    sql(`insert into detracciones (obra_id, item_id, porcentaje) values (${obraId}, ${itemId}, 10) on conflict do nothing`);
+  test("la factura con ítems que llevan detracción la propone calculada, al sol", async ({ abrir }, info) => {
+    // Su propia orden (S/ 2,000) con un ítem al 10 %; un código por tamaño, porque corren a la vez.
+    const o = armarOrden([{ codigo: info.project.name === "m360" ? "025" : "024", pct: 10 }]);
     try {
-      // Sugerida con el total por defecto (la suma de las líneas): Σ parcial × % ÷ 100.
-      const sugerida = Number(
-        sql1(
-          `select round(sum(coalesce(c.parcial,0) * coalesce(d.porcentaje,0)) / 100, 2) from v_oc_items_calc c
-             left join detracciones d on d.obra_id = c.obra_id and d.item_id = c.item_id
-            where c.obra_id = ${obraId} and c.numero_oc = '${numero}' and c.comprobante_id is null`,
-        ),
-      );
-      const page = await abrir("logistica", `/logistica/ordenes/${obraId}/${encodeURIComponent(numero)}`);
+      const page = await abrir("logistica", `/logistica/ordenes/${o.obra}/${o.numero}?tipo=OC`);
       await page.getByRole("button", { name: "Registrar comprobante" }).click();
       const hoja = page.locator("dialog[open]").last();
-      const tipo = hoja.getByRole("button", { name: "Tipo de comprobante" });
-      if (!(await tipo.innerText()).includes("Factura")) {
-        await tipo.click();
-        await page.locator("dialog[open]").last().getByRole("option", { name: "Factura", exact: true }).click();
-      }
-      await expect(hoja.getByLabel("Detracción")).toHaveAttribute("placeholder", dinero(sugerida));
+      await expect(hoja.getByLabel("Detracción", { exact: true })).toHaveAttribute("placeholder", dinero(200));
+      await hoja.getByLabel("Total").fill("1275");
+      await expect(hoja.getByLabel("Detracción", { exact: true })).toHaveAttribute("placeholder", dinero(128));
       // Con un total que no supera el mínimo, la factura no lleva detracción (S/ 1: bajo cualquier mínimo,
       // aunque otra prueba lo esté cambiando en paralelo).
       await hoja.getByLabel("Total").fill("1");
-      await expect(hoja.getByLabel("Detracción")).toHaveCount(0);
+      await expect(hoja.getByLabel("Detracción", { exact: true })).toHaveCount(0);
     } finally {
-      sql(`delete from detracciones where obra_id = ${obraId} and item_id = ${itemId}`);
+      o.borrar();
     }
   });
 });
@@ -112,7 +57,7 @@ test.describe("@pagos @tesoreria pago neto y rechazo", () => {
           and (select count(distinct comprobante_id) from oc_items x where x.obra_id = l.obra_id and x.numero_oc = l.numero_oc) = 1
         group by 1, 2, 3, 4 order by 1, 2 limit 1 offset ${salto}`,
     )[0];
-    const detraccion = Math.round(Number(total) * 0.04 * 100) / 100;
+    const detraccion = Math.round(Number(total) * 0.04);
     sql(`update comprobantes set detraccion = ${detraccion} where id = ${compId}`);
     try {
       const page = await abrir("tesoreria", `/tesoreria/pago/${obraId}/${encodeURIComponent(numero)}`);

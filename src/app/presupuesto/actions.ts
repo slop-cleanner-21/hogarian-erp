@@ -81,16 +81,6 @@ export async function guardarRetenciones(obraId: number, retenciones: { item_id:
   return { ok: true, data: Number(data) };
 }
 
-/** Ítems de la obra que llevan detracción y su porcentaje; null la quita (solo Gerencia). */
-export async function guardarDetracciones(obraId: number, detracciones: { item_id: number; porcentaje: number | null }[]): Promise<Result<number>> {
-  await requireSesion(["GERENCIA"]);
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("guardar_detracciones", { p_obra_id: obraId, p_detracciones: detracciones });
-  if (error) return { ok: false, error: error.message };
-  revalidatePath(`/gerencia/obras/${obraId}`);
-  return { ok: true, data: Number(data) };
-}
-
 /** Monto desde el que una factura lleva detracción (todas las obras; solo Gerencia). */
 export async function guardarDetraccionMinimo(monto: number): Promise<Result> {
   await requireSesion(["GERENCIA"]);

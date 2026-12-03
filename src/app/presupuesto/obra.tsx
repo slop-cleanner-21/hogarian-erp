@@ -5,7 +5,6 @@ import { todas } from "@/lib/paginar";
 import { createClient } from "@/lib/supabase/server";
 import { fecha } from "@/lib/format";
 import { CerrarObra, PublicarPresupuesto } from "./obra-cliente";
-import { DetraccionesObra } from "./detracciones";
 import { AdicionalesObra } from "./adicionales";
 
 /**
@@ -14,14 +13,13 @@ import { AdicionalesObra } from "./adicionales";
  */
 export async function PaginaObra({ obraId, volver }: { obraId: number; volver: string }) {
   const supabase = await createClient();
-  const [{ data: obra }, partidas, avance, items, { data: etapas }, { data: reqs }, { data: detracciones }] = await Promise.all([
+  const [{ data: obra }, partidas, avance, items, { data: etapas }, { data: reqs }] = await Promise.all([
     supabase.from("obras").select("id, nombre, direccion, presupuesto_estado, estado, cerrada_at, empresas(nombre)").eq("id", obraId).maybeSingle(),
     todas((a, b) => supabase.from("partidas").select("id, etapa, requerimiento, item_id, cantidad, pu").eq("obra_id", obraId).order("id").range(a, b)),
     todas((a, b) => supabase.from("v_avance_partida").select("partida_id, comprado").eq("obra_id", obraId).range(a, b)),
     todas((a, b) => supabase.from("items").select("id, descripcion, unidad, rubro").order("descripcion").range(a, b)),
     supabase.from("etapas").select("codigo").order("orden"),
     supabase.from("requerimientos").select("codigo").order("orden"),
-    supabase.from("detracciones").select("item_id, porcentaje").eq("obra_id", obraId),
   ]);
   if (!obra) notFound();
   const comprado = new Map(avance.map((a) => [a.partida_id, Number(a.comprado)]));
@@ -35,14 +33,6 @@ export async function PaginaObra({ obraId, volver }: { obraId: number; volver: s
     comprado: comprado.get(p.id) ?? 0,
   }));
   const borrador = obra.presupuesto_estado === "BORRADOR";
-  const itemDe = new Map(items.map((i) => [i.id, i]));
-
-  // Ítems del presupuesto de la obra (para marcar los que llevan detracción).
-  const itemsObra = [...new Set(partidas.map((p) => p.item_id))]
-    .map((id) => itemDe.get(id))
-    .filter((i) => i != null)
-    .map((i) => ({ itemId: i.id, descripcion: i.descripcion }))
-    .sort((a, b) => a.descripcion.localeCompare(b.descripcion));
 
   // El catálogo de ítems (cientos): el mismo arreglo para los adicionales y el editor, así viaja una sola vez al
   // navegador (antes iba dos veces en el HTML).
@@ -96,14 +86,6 @@ export async function PaginaObra({ obraId, volver }: { obraId: number; volver: s
           requerimientos={(reqs ?? []).map((r) => r.codigo)}
           editable={obra.estado !== "CERRADA"}
         />
-        {/* Prod 1: sin residentes ni valorizaciones, no hay personas de obra ni retenciones de mano de obra. */}
-        {obra.estado !== "CERRADA" && (
-          <DetraccionesObra
-            obraId={obraId}
-            items={itemsObra}
-            guardadas={Object.fromEntries((detracciones ?? []).map((d) => [d.item_id, Number(d.porcentaje)]))}
-          />
-        )}
       </main>
     </>
   );

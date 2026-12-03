@@ -7,36 +7,53 @@ import type { Result } from "@/app/logistica/actions";
 import { enviarAvisosPendientes } from "@/lib/push";
 import { createClient, requireSesion } from "@/lib/supabase/server";
 
-const Item = z.object({
+const Pedido = z.object({
+  /** Pedido rechazado que se corrige y se reenvía. */
+  id: z.number().int().positive().nullable().default(null),
   descripcion: z.string().trim().min(3, "Ingresa la descripción").max(255),
   unidad: z.string().trim().min(1, "Ingresa la unidad").max(20),
   rubro: z.enum(["MATERIAL", "MANO OBRA", "SUBCONTRATO", "LOCACION", "PROYECTO", "FINALIZACION", "OTRO"]),
   tolerancia_pct: z.number().min(0).max(1),
   tipo_material: z.string().nullable(),
-  /** Cuenta contable del ítem (la del asiento de compra): opcional. */
-  cuenta_contable: z.string().trim().min(1).nullable().default(null),
 });
 
-/**
- * Gerencia o Logística crean un ítem del catálogo (material o servicio). La tolerancia de sobreprecio la pone solo
- * Gerencia: el de Logística nace con 0 (la base tampoco acepta otra).
- */
-export async function crearItem(input: z.input<typeof Item>): Promise<Result<number>> {
-  const p = Item.safeParse(input);
-  if (!p.success) return { ok: false, error: p.error.issues[0].message };
-  const sesion = await requireSesion(["GERENCIA", "LOGISTICA"]);
-  const supabase = await createClient();
-  const row = {
-    ...p.data,
-    descripcion: p.data.descripcion.toUpperCase(),
-    unidad: p.data.unidad.toUpperCase(),
-    ...(sesion.rol === "LOGISTICA" ? { tolerancia_pct: 0 } : {}),
-  };
-  const { data, error } = await supabase.from("items").insert(row).select("id").single();
-  if (error) return { ok: false, error: error.code === "23505" ? "Ya existe un ítem con esa descripción" : error.message };
+const pantallasDeItems = () => {
   revalidatePath("/gerencia/items");
   revalidatePath("/logistica/items");
-  return { ok: true, data: data.id };
+  revalidatePath("/contabilidad/items");
+};
+
+/**
+ * Gerencia o Logística piden un ítem nuevo (material o servicio): existe recién cuando Contabilidad lo aprueba, con su
+ * cuenta y su detracción. La tolerancia de sobreprecio la pone solo Gerencia (la base deja en 0 la de Logística).
+ */
+export async function pedirItem(input: z.input<typeof Pedido>): Promise<Result> {
+  const p = Pedido.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  await requireSesion(["GERENCIA", "LOGISTICA"]);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("pedir_item", {
+    p_descripcion: p.data.descripcion,
+    p_unidad: p.data.unidad,
+    p_rubro: p.data.rubro,
+    p_tolerancia: p.data.tolerancia_pct,
+    p_tipo_material: p.data.tipo_material as string,
+    p_id: p.data.id as number,
+  });
+  if (error) return { ok: false, error: error.message };
+  after(enviarAvisosPendientes);
+  pantallasDeItems();
+  return { ok: true, data: undefined };
+}
+
+export async function descartarPedidoItem(id: number): Promise<Result> {
+  if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Pedido inválido" };
+  await requireSesion(["GERENCIA", "LOGISTICA"]);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("descartar_item_solicitud", { p_id: id });
+  if (error) return { ok: false, error: error.message };
+  pantallasDeItems();
+  return { ok: true, data: undefined };
 }
 
 const Obra = z.object({

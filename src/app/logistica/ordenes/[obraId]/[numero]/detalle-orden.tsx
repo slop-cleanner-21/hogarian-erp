@@ -54,6 +54,7 @@ import { Plegable } from "@/components/plegable";
 import Link from "next/link";
 import { ContratoOS, type DatosContrato } from "./contrato-os";
 import { Valorizacion } from "./valorizacion";
+import { claveDetraccion, detraccionSugerida, textoDetraccion, type DetraccionItem } from "@/lib/detraccion";
 import { pctRetenido, retenidoDe } from "@/lib/garantia";
 import { avisoSuspension, esperaSuspension, etiquetaRetencion, motivoSinPago, retencion4ta, type Retenido4ta } from "@/lib/retencion";
 import { ItemsOrden } from "@/components/items-orden";
@@ -101,6 +102,7 @@ export function DetalleOrden({
   retencionProveedor = { pct: 8, constancias: [], fichaFecha: null },
   bloqueo4ta = null,
   avisoRetencion,
+  revisionDetraccion,
   contrato,
   historico = false,
   valorizacion = null,
@@ -110,8 +112,8 @@ export function DetalleOrden({
   orden: VOrden;
   items: VOcItem[];
   comprobanteHabitual: TipoComprobante | null;
-  /** Ítem → % de detracción en la obra (los que la llevan). */
-  detracciones?: Record<number, number>;
+  /** Ítem → la detracción que le definió Contabilidad. */
+  detracciones?: Record<number, DetraccionItem>;
   /** La factura lleva detracción solo si su total supera este monto. */
   detraccionMinimo?: number;
   contactos: {
@@ -158,6 +160,8 @@ export function DetalleOrden({
   bloqueo4ta?: { estado: string; motivo: string | null; proveedor_id: number } | null;
   /** La retención de 4ta cambió: falta avisar al proveedor. */
   avisoRetencion?: React.ReactNode;
+  /** Facturas cuya detracción cambió y Logística debe revisar. */
+  revisionDetraccion?: React.ReactNode;
   /** OS: datos del contrato (comprobante elegido, fechas y quien firma por la empresa). */
   contrato?: DatosContrato;
   /** Orden cargada del Excel: no exige contrato, guía ni archivos. */
@@ -507,6 +511,7 @@ export function DetalleOrden({
             </Link>
           </section>
         )}
+        {revisionDetraccion}
         {avisoRetencion}
         {rechazoAbierto && orden.estado !== "ANULADA" && (
           <section role="alert" aria-label="Rechazo de Tesorería" className="rounded-panel bg-danger-bg p-4 text-danger">
@@ -904,6 +909,14 @@ export function DetalleOrden({
             >
               Falta la guía de remisión
             </Button>
+          ) : revisionDetraccion ? (
+            <Button
+              variant="secondary"
+              className="flex-1"
+              onClick={() => document.getElementById("revision-detraccion")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            >
+              Falta revisar la detracción
+            </Button>
           ) : (
             <Button className="flex-1" onClick={() => setConfirmarEnvio(true)} disabled={pending}>
               <Send size={18} /> {rechazoAbierto ? "Reenviar a Tesorería" : "Enviar a Tesorería"}
@@ -1019,6 +1032,7 @@ export function DetalleOrden({
           guiaRegistrada={(requiereGuia && !faltaGuia) || historico}
           contratoFirmado={contratoFirmado || historico || sinContrato}
           historico={historico}
+          esRetencion={contrato?.retenidas != null}
         />
       )}
     </>
@@ -1160,12 +1174,13 @@ function ComprobanteSheet({
   guiaRegistrada,
   contratoFirmado,
   historico,
+  esRetencion,
 }: {
   onClose: () => void;
   orden: VOrden;
   items: VOcItem[];
   tipoHabitual: TipoComprobante | null;
-  detracciones: Record<number, number>;
+  detracciones: Record<number, DetraccionItem>;
   detraccionMinimo: number;
   requiereGuia: boolean;
   retencionProveedor: Retenido4ta;
@@ -1176,6 +1191,8 @@ function ComprobanteSheet({
   contratoFirmado: boolean;
   /** Orden del Excel: el archivo del comprobante es opcional (en las demás es obligatorio). */
   historico: boolean;
+  /** La OS que devuelve la garantía junta lo retenido de varias: no se separa por detracción. */
+  esRetencion: boolean;
 }) {
   const router = useRouter();
   // Tipo inicial: el habitual del proveedor; si no tiene, el último elegido (se recuerda por separado
@@ -1190,9 +1207,13 @@ function ComprobanteSheet({
   const [serie, setSerie] = useState("");
   const [numero, setNumero] = useState("");
   const [fechaEmision, setFechaEmision] = useState(hoyISO());
-  const [sel, setSel] = useState<Set<number>>(
-    () => new Set(items.map((i) => i.id)),
-  );
+  // Una orden anterior que junta ítems con distinta detracción se factura por separado: parte con los del primero.
+  const claveDe = (i: VOcItem) => claveDetraccion(detracciones[i.item_id ?? -1]);
+  const [sel, setSel] = useState<Set<number>>(() => {
+    const primera = items[0] ? claveDe(items[0]) : "";
+    const separar = tipo === "FACTURA" && !esRetencion;
+    return new Set(items.filter((i) => !separar || claveDe(i) === primera).map((i) => i.id));
+  });
   const sugerido = items
     .filter((i) => sel.has(i.id))
     .reduce((a, i) => a + Number(i.parcial ?? 0), 0);
@@ -1202,21 +1223,22 @@ function ComprobanteSheet({
   // la base: aquí solo se muestra.
   const retencionNum = tipo === "RXH" ? retencion4ta(totalNum, fechaEmision, retencionProveedor) : 0;
   const sinPago = esperaSuspension(totalNum, fechaEmision, retencionProveedor.constancias, hoyISO());
-  // Detracción de una factura: total × (Σ parcial × % ÷ Σ parcial) de las líneas elegidas que la llevan.
+  // Detracción de una factura: el % de sus ítems sobre el total, al sol. Una factura lleva un solo código, o ninguno.
   const elegidas = items.filter((i) => sel.has(i.id));
-  const conDetraccion =
-    tipo === "FACTURA" && totalNum > detraccionMinimo && elegidas.some((i) => (detracciones[i.item_id ?? -1] ?? 0) > 0);
-  const sumaParcial = elegidas.reduce((a, i) => a + Number(i.parcial ?? 0), 0);
-  const detraccionSugerida =
-    conDetraccion && sumaParcial > 0
-      ? Math.round(
-          ((totalNum * elegidas.reduce((a, i) => a + Number(i.parcial ?? 0) * (detracciones[i.item_id ?? -1] ?? 0), 0)) / 100 / sumaParcial) * 100,
-        ) / 100
+  const mezcla = tipo === "FACTURA" && !esRetencion && new Set(elegidas.map(claveDe)).size > 1;
+  const sugerida =
+    tipo === "FACTURA"
+      ? detraccionSugerida(
+          totalNum,
+          elegidas.map((i) => ({ parcial: Number(i.parcial ?? 0), pct: detracciones[i.item_id ?? -1]?.pct ?? 0 })),
+          detraccionMinimo,
+        )
       : 0;
+  const conDetraccion = sugerida > 0;
   // Con retención por garantía se factura el neto (la base rechaza otro total).
   const netoMal = items.some((i) => sel.has(i.id!) && Number(i.retenido) > 0) && Math.round(Math.abs(totalNum - sugerido) * 100) > 100;
   const [detraccion, setDetraccion] = useState<string>("");
-  const detraccionNum = conDetraccion ? (detraccion === "" ? detraccionSugerida : Number(detraccion)) : 0;
+  const detraccionNum = conDetraccion ? (detraccion === "" ? sugerida : Math.round(Number(detraccion))) : 0;
   const [archivo, setArchivo] = useState<File | null>(null);
   const archivoRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1286,13 +1308,14 @@ function ComprobanteSheet({
               !(totalNum > 0) && "total",
               !archivo && !historico && "archivo de la factura",
               netoMal && `total de ${soles(sugerido)}, sin la retención por garantía`,
+              mezcla && "ítems con una sola detracción: los demás van en otra factura",
             ]}
           />
           <Button
             size="lg"
             onClick={guardar}
             disabled={
-              pending || !serie || !numero || sel.size === 0 || !(totalNum > 0) || (!archivo && !historico) || netoMal
+              pending || !serie || !numero || sel.size === 0 || !(totalNum > 0) || (!archivo && !historico) || netoMal || mezcla
             }
           >
             {sel.size === items.length && (orden.tipo === "OC" ? !requiereGuia || guiaRegistrada : contratoFirmado && !regenera)
@@ -1356,7 +1379,7 @@ function ComprobanteSheet({
           <Field label="Detracción">
             <NumberInput
               value={detraccion}
-              placeholder={money(detraccionSugerida)}
+              placeholder={money(sugerida)}
               onChange={(e) => con(setDetraccion)(e.target.value)}
             />
           </Field>
@@ -1422,6 +1445,12 @@ function ComprobanteSheet({
                 />
                 <span className="min-w-0 flex-1 leading-snug">
                   {i.descripcion}
+                  {tipo === "FACTURA" && detracciones[i.item_id ?? -1]?.lleva && (
+                    <span className="num block text-[13px] text-ink-3">{textoDetraccion(detracciones[i.item_id ?? -1])}</span>
+                  )}
+                  {mezcla && !detracciones[i.item_id ?? -1]?.lleva && (
+                    <span className="block text-[13px] text-ink-3">{textoDetraccion(detracciones[i.item_id ?? -1])}</span>
+                  )}
                 </span>
                 <span className="num shrink-0">{soles(i.parcial)}</span>
               </label>

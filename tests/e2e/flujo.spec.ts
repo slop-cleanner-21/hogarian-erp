@@ -105,11 +105,25 @@ function limpiar() {
        delete from proveedor_cuentas where proveedor_id in (select id from _prov);
        delete from proveedor_tipos_material where proveedor_id in (select id from _prov);
        delete from proveedores where id in (select id from _prov);
+       delete from notificaciones where titulo like '%E2E CEMENTO FLUJO %' or titulo like '%E2E PINTURA FLUJO %';
+       delete from item_solicitudes where descripcion like 'E2E CEMENTO FLUJO %' or descripcion like 'E2E PINTURA FLUJO %';
        delete from items where id in (${delFlujo("items", "descripcion", "E2E CEMENTO FLUJO %")})
           or id in (${delFlujo("items", "descripcion", "E2E PINTURA FLUJO %")});`);
 }
 
-type Abrir = (rol: "gerencia" | "logistica", ruta: string) => Promise<Page>;
+type Abrir = (rol: "gerencia" | "logistica" | "contabilidad", ruta: string) => Promise<Page>;
+
+/** Contabilidad aprueba el ítem pedido: le pone la cuenta contable y dice que no lleva detracción. Recién ahí existe. */
+async function aprobarItem(abrir: Abrir, descripcion: string) {
+  const page = await abrir("contabilidad", `/contabilidad/items?q=${encodeURIComponent(descripcion)}`);
+  await page.getByRole("listitem").filter({ hasText: descripcion }).getByRole("button", { name: "Aprobar" }).click();
+  const hoja = page.getByRole("dialog", { name: "Aprobar ítem" });
+  await hoja.getByRole("button", { name: "Cuenta contable" }).click();
+  await page.getByRole("listbox", { name: "Cuenta contable" }).getByRole("option").first().click();
+  await hoja.getByRole("button", { name: "No lleva" }).click();
+  await hoja.getByRole("button", { name: "Aprobar" }).click();
+  await expect(hoja).toBeHidden();
+}
 
 /** Gerencia: la obra (de ARIANT) con una partida del ítem, y el presupuesto publicado. Devuelve su id. */
 async function crearObra(abrir: Abrir, nombre: string, item: string, cantidad: number, pu: number) {
@@ -180,15 +194,16 @@ test.describe("@flujo flujo completo por las pantallas", () => {
     let obraId = "";
     let numero = "";
 
-    await test.step("Gerencia crea el material", async () => {
+    await test.step("Gerencia pide el material y Contabilidad lo aprueba", async () => {
       const page = await abrir("gerencia", "/gerencia/items");
       await page.getByRole("button", { name: "Nuevo material" }).click();
       const hoja = page.getByRole("dialog", { name: "Nuevo material" });
       await hoja.getByLabel("Descripción").fill(MATERIAL);
       await hoja.getByRole("button", { name: "Unidad", exact: true }).click();
       await page.getByRole("listbox", { name: "Unidad" }).getByRole("option", { name: "BLS", exact: true }).click();
-      await hoja.getByRole("button", { name: "Guardar" }).click();
+      await hoja.getByRole("button", { name: "Pedir a Contabilidad" }).click();
       await expect(hoja).toBeHidden();
+      await aprobarItem(abrir, MATERIAL);
       expect(sql1(`select rubro || ' ' || unidad from items where descripcion = '${MATERIAL}'`)).toBe("MATERIAL BLS");
     });
 
@@ -418,15 +433,16 @@ test.describe("@flujo flujo completo por las pantallas", () => {
     let os = "";
     let obraId = "";
 
-    await test.step("Gerencia crea el servicio, la obra con él y publica el presupuesto", async () => {
+    await test.step("Gerencia pide el servicio (Contabilidad lo aprueba), crea la obra con él y publica el presupuesto", async () => {
       const items = await abrir("gerencia", "/gerencia/items?clase=serv");
       await items.getByRole("button", { name: "Nuevo servicio" }).click();
       const hoja = items.getByRole("dialog", { name: "Nuevo servicio" });
       await hoja.getByLabel("Descripción").fill(SERVICIO);
       await elegir(items, hoja, "Unidad", "GLB");
       await elegir(items, hoja, "Rubro", "SUBCONTRATO");
-      await hoja.getByRole("button", { name: "Guardar" }).click();
+      await hoja.getByRole("button", { name: "Pedir a Contabilidad" }).click();
       await expect(hoja).toBeHidden();
+      await aprobarItem(abrir, SERVICIO);
       expect(sql1(`select rubro from items where descripcion = '${SERVICIO}'`)).toBe("SUBCONTRATO");
 
       obraId = (await crearObra(abrir, OBRA_OS, SERVICIO, 1, 2500)).id;
