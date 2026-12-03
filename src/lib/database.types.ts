@@ -1923,6 +1923,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
           valorizacion_id: number | null;
+          valorizacion_numero: number | null;
         };
         ComputedFields: never;
         Insert: {
@@ -1955,6 +1956,7 @@ export type Database = {
           updated_at?: string;
           updated_by?: string | null;
           valorizacion_id?: number | null;
+          valorizacion_numero?: number | null;
         };
         Update: {
           comprobante_tipo?:
@@ -1986,6 +1988,7 @@ export type Database = {
           updated_at?: string;
           updated_by?: string | null;
           valorizacion_id?: number | null;
+          valorizacion_numero?: number | null;
         };
         Relationships: [
           {
@@ -5134,6 +5137,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
           valorizacion_id: number | null;
+          valorizacion_numero: number | null;
         };
         SetofOptions: {
           from: "*";
@@ -5232,6 +5236,10 @@ export type Database = {
       pedir_adicional: {
         Args: { p_motivo: string; p_obra_id: number; p_partidas: Json };
         Returns: number;
+      };
+      poner_valorizacion: {
+        Args: { p_numero: string; p_obra_id: number; p_valorizacion: number };
+        Returns: undefined;
       };
       publicar_presupuesto: { Args: { p_obra_id: number }; Returns: undefined };
       rechazar_documento: {

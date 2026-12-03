@@ -169,6 +169,7 @@ const RPC: Record<string, string> = {
   reenviar_cotizacion: "LOG",
   resolver_suspension_4ta: "CON",
   confirmar_aviso_retencion: "LOG",
+  poner_valorizacion: "LOG",
   observar_retencion: "CON",
   registrar_avance: "RES",
   registrar_comprobante: "LOG",

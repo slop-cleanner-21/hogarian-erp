@@ -67,7 +67,7 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
     listarAdjuntos({ obraId: Number(obraId), numeroOc: numero }),
     supabase
       .from("ordenes_compra")
-      .select("cotizacion_estado, cotizacion_enviada_at, cotizacion_recibida_at, requiere_guia, entrega_cerrada_at, entrega_cerrada_motivo, valorizacion_id, es_retencion, retenida_en, comprobante_tipo, fecha_inicio, historico")
+      .select("cotizacion_estado, cotizacion_enviada_at, cotizacion_recibida_at, requiere_guia, entrega_cerrada_at, entrega_cerrada_motivo, valorizacion_id, es_retencion, retenida_en, comprobante_tipo, fecha_inicio, historico, valorizacion_numero")
       .eq("obra_id", Number(obraId))
       .eq("numero", numero)
       .maybeSingle(),
@@ -205,6 +205,7 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
       comprobanteHabitual={prov?.comprobante_habitual ?? null}
       requiereGuia={cot?.requiere_guia ?? false}
       historico={cot?.historico ?? false}
+      valorizacion={cot?.valorizacion_numero ?? null}
       retenidaEn={cot?.retenida_en ?? null}
       retencionProveedor={retencionProveedor}
       bloqueo4ta={bloqueo?.[0] ?? null}

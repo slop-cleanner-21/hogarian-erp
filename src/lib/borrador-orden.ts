@@ -12,6 +12,8 @@ export type Borrador = {
   proveedorId: string | null;
   comprobante: "RXH" | "FACTURA" | null;
   fechaInicio: string;
+  /** OS: N° de valorización, opcional. */
+  valorizacion?: string;
   requiereGuia: boolean;
   /** OS: % de retención por garantía, por tipo de partida. */
   garantia?: Garantia;

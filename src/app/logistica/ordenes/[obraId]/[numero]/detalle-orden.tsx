@@ -53,6 +53,7 @@ import { CORRECCION_TAREA, HistorialRechazos, type RechazoVer } from "@/componen
 import { Plegable } from "@/components/plegable";
 import Link from "next/link";
 import { ContratoOS, type DatosContrato } from "./contrato-os";
+import { Valorizacion } from "./valorizacion";
 import { pctRetenido, retenidoDe } from "@/lib/garantia";
 import { avisoSuspension, esperaSuspension, etiquetaRetencion, motivoSinPago, retencion4ta, type Retenido4ta } from "@/lib/retencion";
 import { ItemsOrden } from "@/components/items-orden";
@@ -102,6 +103,7 @@ export function DetalleOrden({
   avisoRetencion,
   contrato,
   historico = false,
+  valorizacion = null,
   retenidaEn = null,
   proveedoresCambio = null,
 }: {
@@ -160,6 +162,8 @@ export function DetalleOrden({
   contrato?: DatosContrato;
   /** Orden cargada del Excel: no exige contrato, guía ni archivos. */
   historico?: boolean;
+  /** OS: N° de valorización. */
+  valorizacion?: number | null;
   /** La OS de retenciones en que se devolvió su garantía. */
   retenidaEn?: string | null;
   /** OS: a quién se puede pasar (hasta que se le envía el contrato); null si ya no se cambia. */
@@ -459,6 +463,14 @@ export function DetalleOrden({
             <dd className={cn((orden.estado === "ANULADA" || rechazoAbierto) && "font-semibold text-danger")}>
               {rechazoAbierto && orden.estado !== "ANULADA" ? "Rechazada, por corregir" : ESTADO_LABEL[orden.estado]}
             </dd>
+            {orden.tipo === "OS" && (orden.estado !== "ANULADA" || valorizacion) && (
+              <>
+                <dt className="self-center text-ink-3">Valorización</dt>
+                <dd>
+                  <Valorizacion obraId={orden.obra_id} numero={orden.numero} valor={valorizacion} editable={orden.estado !== "ANULADA"} />
+                </dd>
+              </>
+            )}
             {historico && (
               <>
                 <dt className="text-ink-3">Origen</dt>

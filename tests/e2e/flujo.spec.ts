@@ -467,11 +467,12 @@ test.describe("@flujo flujo completo por las pantallas", () => {
       await elegir(page, main, "Comprobante", "Recibo por honorarios");
       await main.getByLabel("Fecha de inicio").fill(masDias(hoyLima(), -3));
       await main.getByLabel("Retención Subcontratos").fill("5");
+      await main.getByLabel("Valorización (opcional)").fill("3");
       await page.getByRole("button", { name: "Confirmar" }).click();
       await page.getByRole("dialog").filter({ hasText: /^¿Emitir OS/ }).getByRole("button", { name: "Sí" }).click();
       await page.waitForURL(new RegExp(`/logistica/ordenes/${obraId}/`));
       os = decodeURIComponent(page.url().match(new RegExp(`/logistica/ordenes/${obraId}/([^?]+)`))![1]);
-      expect(sql1(`select tipo || ' ' || comprobante_tipo from ordenes_compra where obra_id = ${obraId} and numero = '${os}'`)).toBe("OS RXH");
+      expect(sql1(`select tipo || ' ' || comprobante_tipo || ' ' || valorizacion_numero from ordenes_compra where obra_id = ${obraId} and numero = '${os}'`)).toBe("OS RXH 3");
       // Emitida, no queda borrador que retomar.
       expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("prod1_borrador")))).toEqual([]);
     });

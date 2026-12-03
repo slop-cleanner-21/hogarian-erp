@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { MarcaValorizacion } from "@/components/marca-valorizacion";
+import { valorizaciones } from "@/lib/valorizacion";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { SearchBox, Tabs, VerMas } from "@/components/list-controls";
@@ -80,6 +82,8 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
   // Por pagar: las que volvieron corregidas de un rechazo (Tesorería revisa primero lo que pidió corregir).
   const reenviadasP =
     empresaId && est === "pend" ? supabase.from("rechazos").select("obra_id, numero").not("reenviado_at", "is", null) : null;
+  const valorizacionesP = valorizaciones();
+  valorizacionesP.catch(() => {});
 
   const [{ data: empresas }, { data: obras }, { data: proveedores }, { data: etapas }] = await catalogosP;
   const empresa = todasEmpresas
@@ -298,6 +302,8 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
     reenviada(f) ? <RotateCcw size={15} role="img" aria-label="Reenviada" className="shrink-0 text-ok" /> : null;
   const clave = (f: Fila) => `${f.doc}-${f.obra_id}-${f.numero}-${f.fecha}`;
   const monto = (f: Fila) => (rechazos ? fecha(f.fecha) : soles(pagado ? f.pagado : f.saldo));
+  const conVal = await valorizacionesP;
+  const val = (f: Fila) => (f.doc === "OP" ? undefined : conVal.get(`${f.obra_id}-${f.numero}`));
   const motivo = (f: Fila) => (f as { motivo?: string | null }).motivo ?? "Sin motivo";
 
   // Con una obra elegida arriba, repetirla en cada fila sobra.
@@ -309,6 +315,7 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
       <Link prefetch={false} href={hrefPago(f)} className="grid grid-cols-[1fr_auto] gap-x-4 px-4 py-3 active:bg-ink/8">
         <span className="rotulo text-[22px] font-semibold leading-tight">
           {f.numero}
+          <MarcaValorizacion n={val(f)} />
           <MarcaReenviada f={f} />
         </span>
         <span className="rotulo text-right text-[21px] font-medium leading-tight">{monto(f)}</span>
@@ -339,7 +346,7 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
         href={hrefPago(f)}
         className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 py-2.5 active:bg-ink/8"
       >
-        <span className="rotulo text-[18px] font-semibold leading-tight">{f.numero}</span>
+        <span className="rotulo text-[18px] font-semibold leading-tight">{f.numero}<MarcaValorizacion n={val(f)} /></span>
         <span className="truncate text-[15px]">{texto}</span>
         <span className="num flex items-center justify-end gap-1 text-right text-[16px] font-semibold">
           <IconoReenviada f={f} />
@@ -366,6 +373,7 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
           <span className="flex justify-between gap-3 text-sm text-ink-3">
             <span className="truncate">
               <span className="rotulo text-[16px] font-semibold text-ink-2">{f.numero}</span>
+              <MarcaValorizacion n={val(f)} />
               {conObra && ` · ${f.obra}`}
             </span>
             {!rechazos && <span className="num shrink-0">{fecha(f.fecha)}</span>}
@@ -420,7 +428,7 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
                       href={hrefPago(f)}
                       className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 py-2.5 active:bg-ink/8"
                     >
-                      <span className="rotulo text-[18px] font-semibold leading-tight">{f.numero}</span>
+                      <span className="rotulo text-[18px] font-semibold leading-tight">{f.numero}<MarcaValorizacion n={val(f)} /></span>
                       <span className="truncate text-[15px]">{f.proveedor}</span>
                       <span className="num flex items-center justify-end gap-1 text-right text-[16px] font-semibold">
                         <IconoReenviada f={f} />
@@ -500,7 +508,10 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
           <li key={clave(f)} className="border-b border-line last:border-0">
             <Link prefetch={false} href={hrefPago(f)} className={cn(COLS_TABLA, "py-2 text-[14px] active:bg-ink/8")}>
               <span className="rotulo truncate text-[16px] font-semibold">{f.numero}</span>
-              <span className="truncate">{f.proveedor}</span>
+              <span className="min-w-0">
+                <span className="block truncate">{f.proveedor}</span>
+                <MarcaValorizacion n={val(f)} className="ml-0 block" />
+              </span>
               <span className={cn("num flex items-center justify-end gap-1 text-right font-semibold", est === "pend" && f.falta_guia && "text-warn")}>
                 <IconoReenviada f={f} />
                 {monto(f)}
@@ -518,7 +529,7 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
       {filas.map((f) => (
         <li key={clave(f)}>
           <Link prefetch={false} href={hrefPago(f)} className="flex h-full flex-col gap-1 rounded-panel bg-surface p-3 active:bg-sunken">
-            <span className="rotulo text-[18px] font-semibold leading-tight">{f.numero}</span>
+            <span className="rotulo text-[18px] font-semibold leading-tight">{f.numero}<MarcaValorizacion n={val(f)} /></span>
             <span className="rotulo text-[20px] font-medium leading-tight">{monto(f)}</span>
             <span className="line-clamp-2 text-[14px] leading-snug">{f.proveedor}</span>
             <span className="mt-auto flex items-center justify-between gap-1 text-[13px] text-ink-3">

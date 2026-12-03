@@ -4,6 +4,8 @@ import { Plus, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { FiltrosHoja } from "@/components/filtros-hoja";
 import { ordenesPorAvisar } from "@/lib/avisos-retencion";
+import { valorizaciones } from "@/lib/valorizacion";
+import { MarcaValorizacion } from "@/components/marca-valorizacion";
 import { UrlSelect } from "@/components/url-select";
 import { SearchBox, Tabs, VerMas } from "@/components/list-controls";
 import { Lista, Pila } from "@/components/lista";
@@ -225,6 +227,8 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
     : Promise.resolve({ data: [] as { obra_id: number; numero: string }[] });
   // Y las órdenes cuya retención de 4ta cambió: falta avisar al proveedor.
   const porAvisarP = ordenesPorAvisar();
+  const valorizacionesP = tipo === "OS" ? valorizaciones() : null;
+  valorizacionesP?.catch(() => {});
   if (facturadas.length) {
     const obrasF = [...new Set(facturadas.map((o) => o.obra_id))];
     const numerosF = [...new Set(facturadas.map((o) => o.numero))];
@@ -267,6 +271,8 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
   const rechazada = (o: Orden) => conRechazo.has(`${o.obra_id}-${o.numero}`);
   const porAvisar = await porAvisarP;
   const avisar = (o: Orden) => porAvisar.has(`${o.obra_id}-${o.numero}`);
+  const conVal = valorizacionesP ? await valorizacionesP : null;
+  const val = (o: Orden) => conVal?.get(`${o.obra_id}-${o.numero}`);
   const href = (o: Orden) => `/logistica/ordenes/${o.obra_id}/${encodeURIComponent(o.numero ?? "")}?tipo=${tipo}`;
   const anulada = (o: Orden) => o.estado === "ANULADA";
   const etiqueta = (o: Orden) =>
@@ -294,7 +300,10 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
   const fila = (o: Orden, mostrarObra = conObra) => (
     <li key={`${o.obra_id}-${o.numero}`} className="border-b border-line last:border-0">
       <Link prefetch={false} href={href(o)} className="grid grid-cols-[1fr_auto] gap-x-4 px-4 py-3 active:bg-ink/8">
-        <span className="rotulo text-[23px] font-semibold leading-tight">{o.numero}</span>
+        <span className="rotulo text-[23px] font-semibold leading-tight">
+          {o.numero}
+          <MarcaValorizacion n={val(o)} />
+        </span>
         <span className="rotulo text-right text-[21px] font-medium leading-tight">{soles(o.total)}</span>
         <span className="truncate text-[15px] text-ink">{o.proveedor}</span>
         <span className={cn("text-right text-sm", colorEstado(o))}>{aviso(o) ?? fecha(o.fecha)}</span>
@@ -308,7 +317,7 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
   const filaCompacta = (o: Orden, texto: string | null = o.proveedor) => (
     <li key={`${o.obra_id}-${o.numero}`} className="border-b border-line last:border-0">
       <Link prefetch={false} href={href(o)} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 py-2.5 active:bg-ink/8">
-        <span className="rotulo text-[18px] font-semibold leading-tight">{o.numero}</span>
+        <span className="rotulo text-[18px] font-semibold leading-tight">{o.numero}<MarcaValorizacion n={val(o)} /></span>
         <span className="truncate text-[15px]">{texto}</span>
         <span className="num flex items-center justify-end gap-1 text-right text-[16px] font-semibold">
           {!anulada(o) && o.has_alertas && <TriangleAlert size={15} role="img" aria-label="Sobreprecio" className="shrink-0 text-warn" />}
@@ -332,6 +341,7 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
         <span className="flex justify-between gap-3 text-sm text-ink-3">
           <span className="truncate">
             <span className="rotulo text-[16px] font-semibold text-ink-2">{o.numero}</span>
+            <MarcaValorizacion n={val(o)} />
             {conObra && ` · ${o.obra}`}
           </span>
           <span className="num shrink-0">{fecha(o.fecha)}</span>
@@ -397,6 +407,7 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
               <span className="rotulo truncate text-[16px] font-semibold">{o.numero}</span>
               <span className="min-w-0">
                 <span className="block truncate">{o.proveedor}</span>
+                <MarcaValorizacion n={val(o)} className="ml-0 block" />
                 {aviso(o) && <span className={cn("block truncate text-[13px]", colorEstado(o))}>{aviso(o)}</span>}
               </span>
               <span className={cn("num text-right font-semibold", anulada(o) && "text-danger line-through")}>{soles(o.total)}</span>
@@ -413,7 +424,7 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
       {lista.map((o) => (
         <li key={`${o.obra_id}-${o.numero}`}>
           <Link prefetch={false} href={href(o)} className="flex h-full flex-col gap-1 rounded-panel bg-surface p-3 active:bg-sunken">
-            <span className="rotulo text-[18px] font-semibold leading-tight">{o.numero}</span>
+            <span className="rotulo text-[18px] font-semibold leading-tight">{o.numero}<MarcaValorizacion n={val(o)} /></span>
             <span className={cn("rotulo text-[20px] font-medium leading-tight", anulada(o) && "text-danger line-through")}>{soles(o.total)}</span>
             <span className="line-clamp-2 text-[14px] leading-snug">{o.proveedor}</span>
             <span className={cn("num mt-auto text-[13px]", aviso(o) ? colorEstado(o) : "text-ink-3")}>{aviso(o) ?? fecha(o.fecha)}</span>
@@ -449,7 +460,7 @@ export default async function OrdenesPage({ searchParams }: PageProps<"/logistic
                 return (
                   <li key={`${k}-${e}`} className="border-b border-line last:border-0">
                     <Link prefetch={false} href={href(o)} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 px-4 py-2.5 active:bg-ink/8">
-                      <span className="rotulo text-[18px] font-semibold leading-tight">{o.numero}</span>
+                      <span className="rotulo text-[18px] font-semibold leading-tight">{o.numero}<MarcaValorizacion n={val(o)} /></span>
                       <span className="truncate text-[15px]">{o.proveedor}</span>
                       <span className={cn("num text-right text-[16px] font-semibold", anulada(o) && "text-danger line-through")}>
                         {soles(enEtapa.get(`${k}|${e}`) ?? 0)}

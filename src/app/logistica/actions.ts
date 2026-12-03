@@ -35,6 +35,8 @@ const CrearOrden = z
     /** OS: comprobante que emitirá el proveedor (define el contrato) y fecha de inicio de los trabajos. */
     comprobante: z.enum(["RXH", "FACTURA"], { error: "Elige el comprobante" }).optional(),
     fechaInicio: FECHA.optional(),
+    /** OS: N° de valorización, opcional (se puede poner después). */
+    valorizacion: z.number().int().positive().max(999999).optional(),
     items: z
       .array(z.object({ partida_id: z.number().int(), cantidad: z.number().positive(), ret_garantia_pct: z.number().min(0).lt(100).optional() }))
       .min(1, "Selecciona al menos una partida"),
@@ -78,6 +80,10 @@ export async function crearOrden(input: z.input<typeof CrearOrden>): Promise<Res
       p_fecha_inicio: p.data.fechaInicio!,
     });
     if (eo) return fail(eo.message);
+    if (p.data.valorizacion) {
+      const { error: ev } = await supabase.rpc("poner_valorizacion", { p_obra_id: p.data.obraId, p_numero: String(data), p_valorizacion: p.data.valorizacion });
+      if (ev) return fail(ev.message);
+    }
     for (const s of p.data.sinContrato) {
       const { error: es } = await supabase.from("items").update({ sin_contrato: s.sin_contrato }).eq("id", s.item_id).neq("rubro", "MATERIAL");
       if (es) return fail(es.message);
@@ -99,6 +105,7 @@ const BorradorOrden = z.object({
     proveedorId: z.string().max(20).nullable(),
     comprobante: z.enum(["RXH", "FACTURA"]).nullable(),
     fechaInicio: z.string().max(10),
+    valorizacion: z.string().max(6).optional(),
     requiereGuia: z.boolean(),
     garantia: z.object({ mano: z.string().max(8), sub: z.string().max(8), adic: z.string().max(8) }).optional(),
   }),
@@ -123,6 +130,28 @@ export async function guardarBorradorOrden(input: z.input<typeof BorradorOrden>)
   if (error) return fail(error.message);
   revalidatePath("/logistica");
   return { ok: true, data: data.id };
+}
+
+const Valorizacion = z.object({
+  obraId: z.number().int(),
+  numero: z.string().min(1),
+  valorizacion: z.number().int().positive("Es un número mayor que 0").max(999999).nullable(),
+});
+
+/** Pone, cambia o quita el N° de valorización de una OS, en cualquier estado salvo anulada. */
+export async function ponerValorizacion(input: z.input<typeof Valorizacion>): Promise<Result> {
+  const p = Valorizacion.safeParse(input);
+  if (!p.success) return fail(p.error.issues[0].message);
+  const supabase = await db();
+  const { error } = await supabase.rpc("poner_valorizacion", {
+    p_obra_id: p.data.obraId,
+    p_numero: p.data.numero,
+    p_valorizacion: p.data.valorizacion as number,
+  });
+  if (error) return fail(error.message);
+  revalidatePath("/logistica");
+  revalidatePath("/tesoreria");
+  return { ok: true, data: undefined };
 }
 
 export async function eliminarBorradorOrden(id: number): Promise<Result> {

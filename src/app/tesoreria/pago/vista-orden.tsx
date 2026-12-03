@@ -39,7 +39,7 @@ export async function vistaOrden(
     supabase.from("v_ordenes").select("*").eq("obra_id", obraId).eq("numero", numero).maybeSingle(),
     supabase.from("v_oc_items").select("*").eq("obra_id", obraId).eq("numero_oc", numero).order("id"),
     supabase.from("v_por_pagar").select("*").eq("obra_id", obraId).eq("numero", numero).maybeSingle(),
-    supabase.from("ordenes_compra").select("valorizacion_id, es_retencion, historico").eq("obra_id", obraId).eq("numero", numero).maybeSingle(),
+    supabase.from("ordenes_compra").select("valorizacion_id, es_retencion, historico, valorizacion_numero").eq("obra_id", obraId).eq("numero", numero).maybeSingle(),
   ]);
   // OS de una valorización o de la retención: su P.U. ya es neto de retención, no se compara.
   const manoObra = oc?.valorizacion_id != null || oc?.es_retencion === true;
@@ -167,6 +167,7 @@ export async function vistaOrden(
       ...(prov ? ([["Banco", prov.banco ?? ""], ["Cuenta", prov.cuenta_bancaria ?? "", true]] as [string, string, boolean?][]) : []),
       ["Obra", orden.obra ?? ""],
       ["Fecha", fecha(orden.fecha)],
+      ...(oc?.valorizacion_numero ? ([["Valorización", String(oc.valorizacion_numero)]] as [string, string][]) : []),
       ...(oc?.historico ? ([["Origen", "Histórico (Excel)"]] as [string, string][]) : []),
       ...(modo === "consulta" ? ([["Estado", orden.estado ? ESTADO_LABEL[orden.estado] : ""]] as [string, string][]) : []),
     ],

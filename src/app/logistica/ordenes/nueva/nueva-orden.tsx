@@ -132,6 +132,7 @@ export function NuevaOrden({
   // la de fin es la de la OS (hoy).
   const [comprobante, setComprobante] = useState<"RXH" | "FACTURA" | null>(null);
   const [fechaInicio, setFechaInicio] = useState("");
+  const [valorizacion, setValorizacion] = useState("");
   const inicioInvalido = fechaInicio !== "" && fechaInicio > hoyISO();
   const setProveedorId = (v: string | null) => {
     setProveedorIdS(v);
@@ -167,6 +168,7 @@ export function NuevaOrden({
       if (proveedoresIniciales.some((p) => String(p.id) === b.proveedorId)) setProveedorIdS(b.proveedorId);
       setComprobante(b.comprobante);
       setFechaInicio(b.fechaInicio);
+      setValorizacion(b.valorizacion ?? "");
       setRequiereGuia(b.requiereGuia);
       if (b.garantia) setGarantia(b.garantia);
       if (b.paso === 2 && vivas.length) setPaso(2);
@@ -178,8 +180,8 @@ export function NuevaOrden({
     if (!listo || !obraId || atender) return;
     const elegidas = [...sel].filter(([id]) => partidas.some((p) => p.id === id));
     if (!elegidas.length) return borrarBorrador(clave);
-    guardarBorrador(clave, { obraId, paso, sel: elegidas, proveedorId, comprobante, fechaInicio, requiereGuia, garantia });
-  }, [listo, clave, obraId, atender, paso, sel, partidas, proveedorId, comprobante, fechaInicio, requiereGuia, garantia]);
+    guardarBorrador(clave, { obraId, paso, sel: elegidas, proveedorId, comprobante, fechaInicio, valorizacion, requiereGuia, garantia });
+  }, [listo, clave, obraId, atender, paso, sel, partidas, proveedorId, comprobante, fechaInicio, valorizacion, requiereGuia, garantia]);
 
   const [confirmar, setConfirmar] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -249,7 +251,7 @@ export function NuevaOrden({
         proveedorId: Number(proveedorId),
         tipo,
         requiereGuia,
-        ...(tipo === "OS" ? { comprobante: comprobante!, fechaInicio } : {}),
+        ...(tipo === "OS" ? { comprobante: comprobante!, fechaInicio, valorizacion: Number(valorizacion) || undefined } : {}),
         items: seleccionadas.map((p) => ({
           partida_id: p.id,
           cantidad: Number(sel.get(p.id)),
@@ -277,7 +279,7 @@ export function NuevaOrden({
         id: borrador?.id ?? null,
         tipo,
         obraId: obraId!,
-        datos: { paso, sel: seleccionadas.map((p) => [p.id, sel.get(p.id) ?? ""]), proveedorId, comprobante, fechaInicio, requiereGuia, garantia },
+        datos: { paso, sel: seleccionadas.map((p) => [p.id, sel.get(p.id) ?? ""]), proveedorId, comprobante, fechaInicio, valorizacion, requiereGuia, garantia },
       });
       if (!res.ok) return setError(res.error);
       borrarBorrador(clave);
@@ -404,6 +406,9 @@ export function NuevaOrden({
                   aria-invalid={inicioInvalido}
                   className={cn(inicioInvalido && "border-danger")}
                 />
+              </Field>
+              <Field label="Valorización (opcional)">
+                <Input inputMode="numeric" value={valorizacion} onChange={(e) => setValorizacion(e.target.value.replace(/\D/g, "").slice(0, 6))} />
               </Field>
               {inicioInvalido && <p className="text-danger sm:col-span-2">La fecha de inicio no puede ser posterior a la de fin ({fecha(hoyISO())})</p>}
               {aviso4ta && <p role="status" className="font-semibold text-warn sm:col-span-2">{aviso4ta}</p>}
@@ -566,6 +571,12 @@ export function NuevaOrden({
                 </dd>
                 <dt className="text-ink-3">Contrato</dt>
                 <dd>{llevaContrato ? "Sí" : "No"}</dd>
+                {Number(valorizacion) > 0 && (
+                  <>
+                    <dt className="text-ink-3">Valorización</dt>
+                    <dd className="num">{Number(valorizacion)}</dd>
+                  </>
+                )}
                 {retenido > 0.005 && (
                   <>
                     <dt className="text-ink-3">Garantía</dt>

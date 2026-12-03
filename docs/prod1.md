@@ -107,6 +107,10 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   renglón de retención; el contrato dice además que esos precios ya descuentan la retención y que se le devuelve al cierre. La base no
   acepta otro total (`fn_exigir_neto`, S/ 1 de margen por redondeo): con el 100 %, lo retenido se pagaría dos veces. Las pantallas
   muestran cada línea a cantidad × P.U. y restan lo retenido en el total. En el Excel exportado va el P.U. neto.
+- **N° de valorización** (migración `prod1_valorizacion`): campo opcional de las OS, solo el número. Logística lo pone al crear la
+  OS o en la cabecera de la orden en cualquier momento (también pagada, recibida o histórica; anulada no). Se ve en la orden, en las
+  listas de Logística y Tesorería («Val. 3»), en el pago y en la consulta. No cambia montos, contrato ni PDF. (`valorizacion_id` es de
+  las valorizaciones del MVP.)
 - **OS de retenciones** (Proveedores › Retenciones, `/logistica/retenciones`, vista `v_os_retenidas`): lo retenido por proveedor y
   obra: por devolver (OS ya pagadas), sin pagar (aún no se retuvo) y devuelto. Con la obra cerrada, Logística crea una OS por
   proveedor y obra (`crear_orden_retencion`): recibo por honorarios con el concepto «Retenciones de la obra X», una línea por
