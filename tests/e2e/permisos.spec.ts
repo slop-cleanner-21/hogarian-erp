@@ -88,6 +88,7 @@ const LECTURA = tabla(`
   requerimientos_obra          T   T   T   0   T   T   T   0
   requerimientos_obra_items    T   T   T   0   T   T   T   0
   retenciones                  T   T   T   0   T   T   0   0
+  retencion_observaciones      0   T   0   0   0   0   0   0
   detracciones                 T   T   T   0   T   T   0   0
   parametros                   T   T   T   T   T   0   0   T
   solicitud_adjuntos           0   0   0   0   T   T   0   0
@@ -167,6 +168,8 @@ const RPC: Record<string, string> = {
   reemplazar_residente: "GER JEF",
   reenviar_cotizacion: "LOG",
   resolver_suspension_4ta: "CON",
+  confirmar_aviso_retencion: "LOG",
+  observar_retencion: "CON",
   registrar_avance: "RES",
   registrar_comprobante: "LOG",
   // Solo recalcula la retención de 4ta de los recibos sin pagar (20261110100000_prod1_retencion_al_pagar).

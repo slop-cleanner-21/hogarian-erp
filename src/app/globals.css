@@ -14,6 +14,10 @@
   --warn: #7f5300;
   --warn-bg: #fbe9b0;
   --warn-line: #d99a00;
+  /* Retenciones de 4ta en alerta (Contabilidad). */
+  --morado: #5b21b6;
+  --morado-bg: #ebe3fb;
+  --morado-line: #7c3aed;
   --danger: #a8241c;
   --danger-bg: #f8dcd9;
   --ok: #1e7047;
@@ -43,6 +47,9 @@
   --warn: #f2bd3a;
   --warn-bg: #352a08;
   --warn-line: #b8860b;
+  --morado: #cdb8ff;
+  --morado-bg: #2b1f4e;
+  --morado-line: #8b5cf6;
   --danger: #f08a80;
   --danger-bg: #3a1613;
   --ok: #6fcf94;
@@ -72,6 +79,9 @@
     --warn: #f2bd3a;
     --warn-bg: #352a08;
     --warn-line: #b8860b;
+    --morado: #cdb8ff;
+    --morado-bg: #2b1f4e;
+    --morado-line: #8b5cf6;
     --danger: #f08a80;
     --danger-bg: #3a1613;
     --ok: #6fcf94;
@@ -101,6 +111,9 @@
   --color-warn: var(--warn);
   --color-warn-bg: var(--warn-bg);
   --color-warn-line: var(--warn-line);
+  --color-morado: var(--morado);
+  --color-morado-bg: var(--morado-bg);
+  --color-morado-line: var(--morado-line);
   --color-danger: var(--danger);
   --color-danger-bg: var(--danger-bg);
   --color-ok: var(--ok);

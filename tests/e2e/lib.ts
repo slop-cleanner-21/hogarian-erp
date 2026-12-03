@@ -93,7 +93,7 @@ export function fotoSuspension(prov: string) {
          update constancias_4ta k set estado = a.estado, motivo = a.motivo, numero_operacion = a.numero_operacion, resuelta_at = a.resuelta_at, resuelta_por = a.resuelta_por
            from json_populate_recordset(null::constancias_4ta, '${antes.replace(/'/g, "''")}') a where k.id = a.id;
          select fn_recalcular_retencion_4ta(${prov});
-         delete from notificaciones where id > ${aviso} and tipo like 'SUSPENSION%' and titulo like '%' || (select razon_social from proveedores where id = ${prov})`);
+         delete from notificaciones where id > ${aviso} and (tipo like 'SUSPENSION%' or tipo = 'RETENCION_CAMBIO') and titulo like '%' || (select razon_social from proveedores where id = ${prov})`);
     await borrarArchivos(sql(`select name from storage.objects where bucket_id = 'documentos' and created_at >= '${inicio}'
                                 and name like 'proveedores/' || (select ruc_o_cod from proveedores where id = ${prov}) || '/%'`).map((f) => f[0]));
   };

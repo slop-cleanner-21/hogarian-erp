@@ -17,7 +17,7 @@ código del MVP se toca lo mínimo, para que los cherry-picks entren sin conflic
 | **Tesorería** | Aprobación y pago de OC y OS (sin órdenes de pago de Contabilidad). Presupuesto de la obra enfocado en lo pagado y lo pendiente de pago. |
 | **Logística** | OC, OS, proveedores, transportistas e ítems (los crea, sin tolerancia, y los clasifica). Sin la pestaña Requerimientos ni nada de residentes. Registra la guía de remisión y crea las OS de mano de obra. Pide adicionales, que aprueba Gerencia. |
 | **Gerencia** | Obras: carga y publica presupuestos, con sus detracciones, el mínimo del SPOT y los adicionales (los agrega directo o aprueba los que pide Logística). Seguimiento (la misma vista que el del Jefe de Operaciones, con subtotales y total en S/), órdenes e **ítems** (también los crea, con su tolerancia). |
-| **Jefe de Contabilidad** | Suspensiones de 4ta por aprobar y consulta de órdenes. No paga ni crea órdenes: lo que el MVP le dejaba escribir está cerrado en la base (`fn_cierre_mvp_contabilidad`; migración `prod1_suspension_aprobacion`). No hay Asistente. |
+| **Jefe de Contabilidad** | Suspensiones de 4ta por aprobar, Retenciones y consulta de órdenes. No paga ni crea órdenes: lo que el MVP le dejaba escribir está cerrado en la base (`fn_cierre_mvp_contabilidad`; migración `prod1_suspension_aprobacion`). No hay Asistente. |
 | **Jefe de Operaciones** | Solo el seguimiento de compras de Logística, sin nada de dinero ni contable: ni montos ni P.U. en pantalla, y la base no le da las tablas con precios, montos o datos contables (órdenes, partidas, ítems, proveedores, parámetros, adjuntos, valorizaciones). Su seguimiento sale de vistas sin montos (`v_seguimiento_partida`, `v_entregas_partida`; migración `prod1_operaciones_sin_dinero`). |
 | **Ingeniero de Operaciones** | Exactamente lo mismo que el Jefe: solo ver el seguimiento. Para la base es un Jefe (`rol_actual()` / `rol_en()` lo tratan como `JEFE_OPERACIONES`, migración `prod1_ing_operaciones`), así hereda todas sus restricciones; en `perfiles` queda su rol (`OPERACIONES`), para migrar al MVP. |
 | Admin | Todo lo anterior y **Usuarios** (`/admin`, desde su menú). |
@@ -148,7 +148,24 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
     fecha y el N° a un proveedor nuevo, pero **no se aplican hasta que se suba su PDF**. Las que ya estaban sin PDF no se borran
     (esos proveedores se pueden seguir editando) y dejan de aplicar. Con un recibo de más de S/ 1,500 sin suspensión aprobada, Nueva
     OS y el detalle de la orden avisan qué falta.
-  - `comprobantes.retencion_informada` guarda la retención con la que se registró cada recibo (para avisar al proveedor si cambia).
+- **La retención cambia: se avisa al proveedor antes de pagar** (migración `prod1_retenciones_aviso`):
+  - `comprobantes.retencion_informada` guarda la retención con la que se registró cada recibo. Si un recibo sin pagar termina con
+    otra y ya está resuelta (se aprobó su suspensión, se quitó, o dejó de regir al cambiar de año), queda **por avisar**
+    (`v_retencion_por_avisar`, la única regla). Mientras la suspensión esté por aprobar o rechazada todavía no hay aviso.
+  - Logística recibe el aviso, lo ve en la lista («Avisar retención») y en la orden: retención antes y ahora, neto y el WhatsApp
+    escrito (nombra el recibo, no la orden). **«Confirmar envío»** (Logística o Admin, `confirmar_aviso_retencion`) lo cierra; si
+    la cifra cambió mientras tanto, la base pide avisar de nuevo. Hasta entonces la base no deja pagar (disparador en
+    `pago_aplicaciones`) y Tesorería ve «Logística debe avisar la nueva retención». Al confirmar, si la orden ya estaba en
+    Tesorería, Tesorería recibe «lista para pagar».
+  - Corregir tipo, fecha o total del recibo lo registra de nuevo (sin aviso). Un recibo pagado no cambia ni avisa.
+- **Contabilidad › Retenciones** (`/contabilidad/retenciones`, vista `v_recibos_retencion`): los recibos por honorarios vigentes,
+  con pestañas Todos, En alerta, Por pagar, Pagados e Históricos, buscador y filtros por obra, proveedor y fecha del recibo.
+  - **En morado** (alerta): más de S/ 1,500, sin retención y sin una suspensión **aprobada** que cubra el día del pago (sin pagar,
+    hoy). Dice por qué: sin suspensión, falta el PDF, por aprobar, rechazada o que aún no regía. Una aprobada que después se quita
+    sigue cubriendo lo que se pagó mientras regía (`constancias_4ta.aprobada_at`).
+  - Los históricos ya pagados no alertan y solo están en su pestaña; con saldo por pagar siguen las reglas normales.
+  - En un recibo pagado Contabilidad puede dejar una observación (`retencion_observaciones`, solo por `observar_retencion`, queda
+    en la auditoría): no cambia el pago. Contabilidad no edita retenciones.
 - **Detracción** (SPOT): solo la llevan las facturas (OC y OS) de más de S/ 700 (700 exactos no), en los ítems que marca
   Gerencia; un recibo por honorarios nunca la lleva. La base la hace cumplir: si no corresponde (otro comprobante, bajo el mínimo o sin ítems que la lleven) no
   acepta ninguna; si corresponde, no puede ser 0 (Logística puede ajustar el monto al de la factura). Al corregir el
@@ -311,6 +328,7 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   - Tesorería: **orden nueva por pagar** («Nueva OC N por pagar · obra», con el proveedor) y orden reenviada corregida
     (al pago); OS con precios distintos al presupuesto;
   - Contabilidad: suspensión de 4ta por aprobar (a Suspensiones);
+  - Logística: cambió una retención de 4ta, por avisar al proveedor (a la orden);
   - suspensión de 4ta aprobada: a Tesorería (al pago, si espera una sola orden) y a Logística (al proveedor); rechazada: a
     Logística, con el motivo;
   - Jefe e Ingeniero de Operaciones: presupuesto publicado (a su seguimiento).
@@ -504,9 +522,11 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
 - **Subir `prod1_suspension_aprobacion`:** crear antes la cuenta del Jefe de Contabilidad (sin ella nadie aprueba y los recibos con
   suspensión quedan sin poder pagarse). Al aplicarla dejan de aplicar las suspensiones sin PDF (al 03/12/2026, 47 de 53; las 6 con
   PDF quedan por aprobar) y vuelve la retención a sus recibos sin pagar. La migración y el código van juntos: no subir uno sin el otro.
+  Con ella va `prod1_retenciones_aviso`: los recibos que recuperen su retención quedan por avisar al proveedor antes de pagarse.
 - **Al traer el módulo de Contabilidad completo (rama `contabilidad`):** esta migración tiene fecha posterior a las de la rama y su
   `rol_prod1` pisa el de la rama (no incluye al Asistente, que no habrá). Llamar `fn_cierre_mvp_contabilidad(false)`, quitar el
-  disparador `notificaciones_sin_pantalla` y ampliar las rutas de Contabilidad en `src/lib/prod1.ts` y en la navegación.
+  disparador `notificaciones_sin_pantalla` y ampliar las rutas de Contabilidad en `src/lib/prod1.ts` y en la navegación. Los nombres de
+  `prod1_retenciones_aviso` no chocan con los de la rama (revisado el 03/12/2026).
 - **Observaciones de datos:**
   - El Excel trae una OC 1000139 de Virgen del Mar que en Soluflex LO es la OC 100139 (error de tipeo); se deja como en el Excel.
     Desde el 17/11/2026 ya no mueve la numeración (ver «N° de orden»).

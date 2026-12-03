@@ -4,12 +4,13 @@ import type { ComponentProps, ReactNode } from "react";
 import { ContextoCompraDiferido } from "@/components/contexto-compra";
 import { Entregas } from "@/components/entregas";
 import { listarAdjuntos, urlsComprobantes } from "@/lib/adjuntos";
+import { avisosRetencionDe } from "@/lib/avisos-retencion";
 import { contextoCompra } from "@/lib/contexto-compra";
 import { cookieDiseno, leerDisenoItems } from "@/lib/diseno";
 import { cargarEntregas } from "@/lib/entregas";
 import { fecha } from "@/lib/format";
 import { pagosDeOrden } from "@/lib/pagos-orden";
-import { motivoSinPago } from "@/lib/retencion";
+import { AVISAR_RETENCION, motivoSinPago } from "@/lib/retencion";
 import { rechazosDeOrden } from "@/lib/rechazos";
 import { todas } from "@/lib/paginar";
 import { urlPublica } from "@/lib/supabase/config";
@@ -83,6 +84,7 @@ export async function vistaOrden(
     entregas,
     { data: otrasLineas },
     { data: bloqueo4ta },
+    avisosRetencion,
   ] = await Promise.all([
     todas((a, b) =>
       supabase
@@ -125,8 +127,10 @@ export async function vistaOrden(
       : { data: [] as { obra_id: number; numero_oc: string }[] },
     // Lo que detiene su pago: una suspensión de 4ta sin aprobar.
     supabase.rpc("bloqueo_4ta_orden", { p_obra_id: obraId, p_numero: numero }),
+    // También: una retención que cambió y Logística aún no se la avisó al proveedor.
+    avisosRetencionDe(obraId, numero),
   ]);
-  const sinPago4ta = bloqueo4ta?.[0] ? motivoSinPago(bloqueo4ta[0].estado) : null;
+  const sinPago4ta = bloqueo4ta?.[0] ? motivoSinPago(bloqueo4ta[0].estado) : avisosRetencion.length ? `${AVISAR_RETENCION}: lo hace Logística` : null;
   const historicos = new Set((compHist ?? []).map((c) => c.id));
 
   // Precios de otras órdenes del mismo ítem (la actual no cuenta para comparar).
@@ -215,7 +219,14 @@ export async function vistaOrden(
     pagos,
     bloqueo:
       modo !== "tesoreria" ? null : doc?.falta_guia ? "Falta la guía de remisión: Logística debe registrarla antes del pago" : sinPago4ta,
-    pagoDetenido: modo === "tesoreria" && bloqueo4ta?.[0] ? `Suspensión de 4ta ${bloqueo4ta[0].estado === "RECHAZADA" ? "rechazada" : "por aprobar"}` : null,
+    pagoDetenido:
+      modo !== "tesoreria"
+        ? null
+        : bloqueo4ta?.[0]
+          ? `Suspensión de 4ta ${bloqueo4ta[0].estado === "RECHAZADA" ? "rechazada" : "por aprobar"}`
+          : avisosRetencion.length
+            ? "Logística debe avisar la nueva retención"
+            : null,
     entregas: (entregas || extraEntregas) && (
       <>
         {entregas && <Entregas obraId={obraId} numero={numero} lineas={entregas.lineas} entregas={entregas.entregas} />}

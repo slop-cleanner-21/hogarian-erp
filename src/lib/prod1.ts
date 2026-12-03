@@ -25,7 +25,7 @@ const QUITADAS = [
 ];
 
 /** Lo que Contabilidad tiene en prod 1 (el resto de /contabilidad es del MVP). */
-const CONTABILIDAD = ["/contabilidad/suspensiones"];
+const CONTABILIDAD = ["/contabilidad/suspensiones", "/contabilidad/retenciones"];
 
 const bajo = (href: string, r: string) => href === r || href.startsWith(`${r}/`) || href.startsWith(`${r}?`);
 

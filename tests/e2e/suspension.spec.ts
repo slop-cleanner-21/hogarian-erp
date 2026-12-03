@@ -2,6 +2,7 @@ import fs from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { borrarArchivos, ROLES, sesionApi, sql, sql1, sqlScript, uidDe } from "./lib";
+import { al_azar, como, escRe, lima, ordenPorPagar } from "./lib-4ta";
 
 // Suspensión de 4ta (migración prod1_suspension_aprobacion): solo con el PDF de la constancia y aprobada por Contabilidad.
 // Por aprobar o rechazada, el recibo va sin retención y la base no deja pagarlo; quitada, vuelve la retención.
@@ -10,65 +11,6 @@ const PDF = { name: "constancia.pdf", mimeType: "application/pdf", buffer: Buffe
 const IMAGEN = { name: "constancia.png", mimeType: "image/png", buffer: fs.readFileSync("tests/e2e/archivos/ariant.png") };
 const FALTA = "Falta la constancia de suspensión de 4ta categoría (PDF)";
 const SB = "http://127.0.0.1:55321";
-
-const lima = (dias = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Lima" }).format(new Date(Date.now() + dias * 86_400_000));
-const al_azar = () => Math.floor(Math.random() * 9_000_000 + 1_000_000);
-const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Una sentencia como ese rol, dentro de una transacción que se revierte. `antes` corre como postgres. */
-const como = (rol: string, sentencia: string, antes = "") =>
-  sqlScript(`begin; ${antes}
-    select set_config('request.jwt.claims', json_build_object('sub', '${uidDe(rol)}', 'role', 'authenticated')::text, true) is null;
-    set local role authenticated;
-    ${sentencia};
-    rollback;`);
-
-/** Proveedor, obra y una OS en Tesorería con su recibo por honorarios de S/ 2,000 (retención de 8 %). */
-function ordenPorPagar() {
-  const n = al_azar();
-  const ruc = `201${n}0`.padEnd(11, "0").slice(0, 11);
-  const razon = `E2E SUSPENSION ${n}`;
-  const empresa = sql1("select id from empresas order by id limit 1");
-  const item = sql1("select id from items where rubro = 'MANO OBRA' order by id limit 1");
-  const prov = sql1(`insert into proveedores (ruc_o_cod, razon_social, comprobante_habitual) values ('${ruc}', '${razon}', 'RXH') returning id`);
-  const obra = sql1(`insert into obras (id, empresa_id, nombre, presupuesto_estado) values (-${n}, ${empresa}, 'E2E SUSPENSION ${n}', 'PUBLICADO') returning id`);
-  const partida = sql1(`insert into partidas (obra_id, codigo, etapa, requerimiento, item_id, cantidad, pu)
-    select ${obra}, 'E2E-1', (select codigo from etapas order by orden limit 1), 'REGULAR', ${item}, 100, 100 returning id`);
-  const numero = "E2E-4TA";
-  const recibo = sql1(`insert into comprobantes (empresa_id, proveedor_id, tipo, serie, numero, fecha_emision, total, retencion, archivo_path)
-    values (${empresa}, ${prov}, 'RXH', 'E001', '${n}', current_date, 2000, 160, 'e2e/suspension.pdf') returning id`);
-  sql(`insert into ordenes_compra (obra_id, numero, tipo, proveedor_id, estado, comprobante_tipo, fecha_inicio, cotizacion_estado)
-         values (${obra}, '${numero}', 'OS', ${prov}, 'EMITIDA', 'RXH', current_date, 'RECIBIDA');
-       insert into oc_items (obra_id, numero_oc, partida_id, cantidad, pu_cotizado) values (${obra}, '${numero}', ${partida}, 20, 100);
-       update ordenes_compra set estado = 'PRECIOS_CONFIRMADOS' where obra_id = ${obra};
-       update oc_items set comprobante_id = ${recibo} where obra_id = ${obra};
-       update ordenes_compra set estado = 'FACTURADA' where obra_id = ${obra};
-       update ordenes_compra set estado = 'EN_TESORERIA' where obra_id = ${obra};`);
-  return {
-    ruc,
-    razon,
-    prov,
-    obra,
-    numero,
-    recibo,
-    retencion: () => sql(`select retencion, retencion_informada from comprobantes where id = ${recibo}`)[0],
-    constancias: () => sql(`select estado, coalesce(motivo, '') from constancias_4ta where proveedor_id = ${prov} order by id`),
-    pagar: () =>
-      como(
-        "TESORERIA",
-        `select pagar_documento(${obra}, '${numero}', null, current_date, 'BCP', 'E2E${n}',
-           (select saldo from v_por_pagar where obra_id = ${obra} and numero = '${numero}'), 'pagos/e2e/${n}.pdf', 'voucher.pdf') > 0`,
-      ).at(-1),
-    borrar: () =>
-      sql(`delete from notificaciones where titulo like '%${razon}' or href like '%/${obra}/%' or href like '%${ruc}%';
-           delete from cotizacion_accesos where obra_id = ${obra};
-           update oc_items set comprobante_id = null where obra_id = ${obra};
-           delete from comprobantes where id = ${recibo};
-           delete from oc_items where obra_id = ${obra}; delete from ordenes_compra where obra_id = ${obra};
-           delete from partidas where obra_id = ${obra}; delete from obra_etapas where obra_id = ${obra}; delete from obras where id = ${obra};
-           delete from proveedores where id = ${prov};`),
-  };
-}
 
 async function ficha(page: Page, o: { ruc: string; razon: string }) {
   await page.goto(`/logistica/proveedores?q=${o.ruc}`);
@@ -218,6 +160,12 @@ test.describe("@suspension @contabilidad suspensión de 4ta con aprobación de C
       expect(o.constancias().map((c) => c[0])).toEqual(["RECHAZADA", "APROBADA"]);
       for (const rol of ["TESORERIA", "LOGISTICA"])
         expect(sql1(`select count(*) from notificaciones where user_id = '${uidDe(rol)}' and tipo = 'SUSPENSION_APROBADA' and titulo like '%${o.razon}'`), rol).toBe("1");
+      // Su retención cambió (de S/ 160 a 0): antes del pago, Logística se lo avisa al proveedor y confirma.
+      expect(() => o.pagar()).toThrow(/debe avisar al proveedor/);
+      await log.goto(`/logistica/ordenes/${o.obra}/${o.numero}?tipo=OS`);
+      const cambio = log.getByRole("region", { name: "Aviso de retención" });
+      await cambio.getByRole("button", { name: "Confirmar envío" }).click();
+      await expect(cambio).toHaveCount(0);
       await tes.reload();
       await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveCount(0);
       expect(o.pagar()).toEqual(["t"]);
@@ -227,8 +175,10 @@ test.describe("@suspension @contabilidad suspensión de 4ta con aprobación de C
       await expect(f.seccion.getByRole("status")).toHaveText("Aprobada");
       await f.seccion.getByLabel("Suspensión de 4ta categoría").uncheck();
       await guardar(f.hoja);
-      expect(o.retencion()).toEqual(["160.00", "160.00"]);
+      // Se le dijo S/ 0: vuelve la retención y hay que avisarle otra vez.
+      expect(o.retencion()).toEqual(["160.00", "0.00"]);
       expect(o.constancias().map((c) => c[0])).toEqual(["RECHAZADA", "ANULADA"]);
+      expect(() => o.pagar()).toThrow(/debe avisar al proveedor/);
     } finally {
       const subidos = sql(`select name from storage.objects where bucket_id = 'documentos' and name like 'proveedores/${o.ruc}/%'`).map((f) => f[0]);
       o.borrar();

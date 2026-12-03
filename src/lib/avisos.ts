@@ -14,6 +14,7 @@ export const EVENTOS_AVISO: EventoAviso[] = [
   { tipo: "PRECIO_PRESUPUESTO", label: "Gerencia cambió un precio del presupuesto", area: "Logística", roles: ["LOGISTICA"] },
   { tipo: "SUSPENSION_APROBADA", label: "Contabilidad aprobó una suspensión de 4ta", area: "Retención de 4ta", roles: ["LOGISTICA", "TESORERIA"] },
   { tipo: "SUSPENSION_RECHAZADA", label: "Contabilidad rechazó una suspensión de 4ta", area: "Retención de 4ta", roles: ["LOGISTICA"] },
+  { tipo: "RETENCION_CAMBIO", label: "Cambió una retención de 4ta: avisar al proveedor", area: "Retención de 4ta", roles: ["LOGISTICA"] },
   { tipo: "POR_PAGAR", label: "Llegó una orden por pagar", area: "Tesorería", roles: ["TESORERIA"] },
   { tipo: "REENVIO", label: "Logística reenvió una orden corregida", area: "Tesorería", roles: ["TESORERIA"] },
   { tipo: "OS_PRECIO", label: "Una OS llegó con precios distintos al presupuesto", area: "Tesorería", roles: ["TESORERIA"] },

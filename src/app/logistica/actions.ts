@@ -457,6 +457,20 @@ export async function enviarConstancia(obraId: number, numero: string): Promise<
   return { ok: true, data: undefined };
 }
 
+const AvisoDeRetencion = z.object({ comprobanteId: z.number().int().positive(), retencion: z.number().min(0) });
+
+/** Logística confirma que avisó al proveedor su nueva retención de 4ta (la base la compara con la que se le dijo). */
+export async function confirmarAvisoRetencion(input: z.input<typeof AvisoDeRetencion>): Promise<Result> {
+  const p = AvisoDeRetencion.safeParse(input);
+  if (!p.success) return fail("Aviso inválido");
+  const supabase = await db();
+  const { error } = await supabase.rpc("confirmar_aviso_retencion", { p_comprobante_id: p.data.comprobanteId, p_retencion: p.data.retencion });
+  if (error) return fail(error.message);
+  after(enviarAvisosPendientes);
+  revalidatePath("/logistica", "layout");
+  return { ok: true, data: undefined };
+}
+
 // ------------------------------------------------------------ guía de remisión
 export async function setRequiereGuia(obraId: number, numero: string, requiere: boolean): Promise<Result> {
   const p = Orden.safeParse({ obraId, numero });

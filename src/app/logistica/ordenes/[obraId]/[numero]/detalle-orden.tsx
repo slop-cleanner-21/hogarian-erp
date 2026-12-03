@@ -99,6 +99,7 @@ export function DetalleOrden({
   requiereGuia = false,
   retencionProveedor = { pct: 8, constancias: [], fichaFecha: null },
   bloqueo4ta = null,
+  avisoRetencion,
   contrato,
   historico = false,
   retenidaEn = null,
@@ -153,6 +154,8 @@ export function DetalleOrden({
   retencionProveedor?: Retenido4ta;
   /** La suspensión de 4ta sin aprobar que detiene el pago de esta orden. */
   bloqueo4ta?: { estado: string; motivo: string | null; proveedor_id: number } | null;
+  /** La retención de 4ta cambió: falta avisar al proveedor. */
+  avisoRetencion?: React.ReactNode;
   /** OS: datos del contrato (comprobante elegido, fechas y quien firma por la empresa). */
   contrato?: DatosContrato;
   /** Orden cargada del Excel: no exige contrato, guía ni archivos. */
@@ -492,6 +495,7 @@ export function DetalleOrden({
             </Link>
           </section>
         )}
+        {avisoRetencion}
         {rechazoAbierto && orden.estado !== "ANULADA" && (
           <section role="alert" aria-label="Rechazo de Tesorería" className="rounded-panel bg-danger-bg p-4 text-danger">
             <p className="font-semibold">

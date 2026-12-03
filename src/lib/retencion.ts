@@ -4,7 +4,7 @@
 // día siguiente al de su emisión hasta el 31 de diciembre de ese mismo año. Contabilidad la aprueba: mientras no lo
 // haga, se calcula sin retención y la base no deja pagar.
 
-import { soles } from "./format";
+import { fecha, soles } from "./format";
 
 export const RETENCION_4TA_MINIMO = 1500;
 export const RETENCION_4TA_PCT = 8;
@@ -75,3 +75,40 @@ export function retencion4ta(total: number, fecha: string, proveedor: Pick<Reten
   if (!(total > RETENCION_4TA_MINIMO) || constanciaPara(proveedor.constancias, fecha)) return 0;
   return +((total * (proveedor.pct ?? RETENCION_4TA_PCT)) / 100).toFixed(2);
 }
+
+/** Un recibo cuya retención cambió y aún no se le avisó al proveedor (v_retencion_por_avisar). */
+export type AvisoRetencion = {
+  comprobanteId: number;
+  recibo: string;
+  anterior: number;
+  nueva: number;
+  neto: number;
+  /** La constancia aprobada que la quitó. */
+  constanciaFecha: string | null;
+};
+
+export const AVISAR_RETENCION = "Falta avisar al proveedor su nueva retención de 4ta";
+
+/** El mensaje para el proveedor; nombra su recibo, no la orden. */
+export function mensajeRetencion(a: AvisoRetencion, empresa: string, obra: string) {
+  const motivo = a.nueva
+    ? "no tienes una suspensión de retenciones vigente"
+    : `tu suspensión de retenciones está aprobada${a.constanciaFecha ? ` (constancia del ${fecha(a.constanciaFecha)})` : ""}`;
+  return `${empresa}: la retención de 4ta de tu recibo ${a.recibo}, obra ${obra}, cambia de ${soles(a.anterior)} a ${soles(a.nueva)}. Neto a pagar: ${soles(a.neto)}. Motivo: ${motivo}.`;
+}
+
+export type CausaAlerta = "SIN_SUSPENSION" | "FALTA_PDF" | "POR_APROBAR" | "RECHAZADA" | "AUN_NO_REGIA";
+
+/** Por qué un recibo sin retención está en alerta (v_recibos_retencion). */
+export function textoCausa(causa: CausaAlerta, constanciaFecha: string | null, motivo: string | null) {
+  if (causa === "FALTA_PDF") return FALTA_PDF;
+  if (causa === "POR_APROBAR") return "Suspensión por aprobar";
+  if (causa === "RECHAZADA") return `Suspensión rechazada: ${motivo}`;
+  if (causa === "AUN_NO_REGIA" && constanciaFecha) {
+    const d = new Date(`${constanciaFecha}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    return `La suspensión rige desde el ${fecha(d.toISOString().slice(0, 10))}`;
+  }
+  return "Sin suspensión de 4ta";
+}
+

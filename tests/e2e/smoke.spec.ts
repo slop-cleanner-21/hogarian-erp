@@ -48,7 +48,7 @@ const RUTAS: Partial<Record<Rol, string[]>> = {
     "/gerencia/ordenes",
     "/consulta/orden/:oc",
   ],
-  contabilidad: ["/contabilidad/suspensiones", "/contabilidad/suspensiones?estado=*", "/consulta/orden/:oc", "/avisos"],
+  contabilidad: ["/contabilidad/suspensiones", "/contabilidad/suspensiones?estado=*", "/contabilidad/retenciones", "/contabilidad/retenciones?estado=HISTORICOS", "/consulta/orden/:oc", "/avisos"],
   jefe: ["/operaciones"],
   // El Ingeniero de Operaciones: lo mismo que el Jefe.
   operaciones: ["/operaciones"],

@@ -1,6 +1,8 @@
 import { osRetenidas } from "@/lib/retenidas";
 import { aLaOrdenRenumerada } from "@/lib/renumeradas";
 import { constanciasDe } from "@/lib/constancias";
+import { avisosRetencionDe } from "@/lib/avisos-retencion";
+import { AvisosRetencion } from "./aviso-retencion";
 import { cookies } from "next/headers";
 import { rechazosDeOrden } from "@/lib/rechazos";
 import { representanteContratos } from "@/lib/representante";
@@ -100,6 +102,7 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
     representante,
     constancias,
     { data: bloqueo },
+    avisosRetencion,
   ] = await Promise.all([
     supabase
       .from("proveedores")
@@ -156,6 +159,8 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
     constanciasDe([orden.proveedor_id!]),
     // Lo que detiene su pago: una suspensión de 4ta sin aprobar.
     supabase.rpc("bloqueo_4ta_orden", { p_obra_id: Number(obraId), p_numero: numero }),
+    // Su retención cambió y aún no se le avisó al proveedor (también detiene el pago).
+    avisosRetencionDe(Number(obraId), numero),
   ]);
   const retencionProveedor = {
     pct: Number(prov?.retencion_4ta_pct ?? 8),
@@ -203,6 +208,16 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
       retenidaEn={cot?.retenida_en ?? null}
       retencionProveedor={retencionProveedor}
       bloqueo4ta={bloqueo?.[0] ?? null}
+      avisoRetencion={
+        avisosRetencion.length > 0 && (
+          <AvisosRetencion
+            avisos={avisosRetencion}
+            empresa={orden.empresa!}
+            obra={orden.obra!}
+            telefono={prov?.contactos?.find((c) => c.whatsapp)?.telefono ?? null}
+          />
+        )
+      }
       contrato={
         orden.tipo === "OS"
           ? {

@@ -10,6 +10,7 @@ import {
   Hammer,
   Lightbulb,
   Package,
+  Percent,
   Search,
   TrendingUp,
   Truck,
@@ -80,7 +81,10 @@ const MODULOS: Record<ClaveModulo, { label: string; roles: Rol[]; nav: NavItem[]
   contabilidad: {
     label: "Contabilidad",
     roles: ["CONTABILIDAD"],
-    nav: [{ href: "/contabilidad/suspensiones", label: "Suspensiones", icon: FileCheck2 }],
+    nav: [
+      { href: "/contabilidad/suspensiones", label: "Suspensiones", icon: FileCheck2 },
+      { href: "/contabilidad/retenciones", label: "Retenciones", icon: Percent },
+    ],
   },
   operaciones: {
     label: "Operaciones",

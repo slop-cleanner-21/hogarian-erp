@@ -485,7 +485,21 @@ export type Database = {
             foreignKeyName: "asientos_comprobante_id_fkey";
             columns: ["comprobante_id"];
             isOneToOne: false;
+            referencedRelation: "v_recibos_retencion";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "asientos_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
             referencedRelation: "v_registro_compras";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "asientos_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_retencion_por_avisar";
             referencedColumns: ["comprobante_id"];
           },
           {
@@ -725,6 +739,7 @@ export type Database = {
           proveedor_id: number;
           retencion: number;
           retencion_informada: number;
+          retencion_notificada: number | null;
           serie: string;
           tipo: Database["public"]["Enums"]["tipo_comprobante"];
           total: number;
@@ -749,6 +764,7 @@ export type Database = {
           proveedor_id: number;
           retencion?: number;
           retencion_informada?: number;
+          retencion_notificada?: number | null;
           serie: string;
           tipo: Database["public"]["Enums"]["tipo_comprobante"];
           total: number;
@@ -772,6 +788,7 @@ export type Database = {
           proveedor_id?: number;
           retencion?: number;
           retencion_informada?: number;
+          retencion_notificada?: number | null;
           serie?: string;
           tipo?: Database["public"]["Enums"]["tipo_comprobante"];
           total?: number;
@@ -855,13 +872,28 @@ export type Database = {
             foreignKeyName: "comprobantes_historial_comprobante_id_fkey";
             columns: ["comprobante_id"];
             isOneToOne: false;
+            referencedRelation: "v_recibos_retencion";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "comprobantes_historial_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
             referencedRelation: "v_registro_compras";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "comprobantes_historial_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_retencion_por_avisar";
             referencedColumns: ["comprobante_id"];
           },
         ];
       };
       constancias_4ta: {
         Row: {
+          aprobada_at: string | null;
           created_at: string;
           created_by: string | null;
           estado: string;
@@ -876,6 +908,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          aprobada_at?: string | null;
           created_at?: string;
           created_by?: string | null;
           estado?: string;
@@ -889,6 +922,7 @@ export type Database = {
           resuelta_por?: string | null;
         };
         Update: {
+          aprobada_at?: string | null;
           created_at?: string;
           created_by?: string | null;
           estado?: string;
@@ -1744,7 +1778,21 @@ export type Database = {
             foreignKeyName: "oc_items_comprobante_id_fkey";
             columns: ["comprobante_id"];
             isOneToOne: false;
+            referencedRelation: "v_recibos_retencion";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "oc_items_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
             referencedRelation: "v_registro_compras";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "oc_items_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_retencion_por_avisar";
             referencedColumns: ["comprobante_id"];
           },
           {
@@ -2123,7 +2171,21 @@ export type Database = {
             foreignKeyName: "pago_aplicaciones_comprobante_id_fkey";
             columns: ["comprobante_id"];
             isOneToOne: false;
+            referencedRelation: "v_recibos_retencion";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "pago_aplicaciones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
             referencedRelation: "v_registro_compras";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "pago_aplicaciones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_retencion_por_avisar";
             referencedColumns: ["comprobante_id"];
           },
           {
@@ -2818,6 +2880,78 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "requerimientos_obra";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      retencion_observaciones: {
+        Row: {
+          comprobante_id: number;
+          observacion: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          comprobante_id: number;
+          observacion: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          comprobante_id?: number;
+          observacion?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "retencion_observaciones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "comprobantes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "retencion_observaciones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "v_comprobantes";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "retencion_observaciones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "v_expediente";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "retencion_observaciones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "v_recibos_en_espera_4ta";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "retencion_observaciones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "v_recibos_retencion";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "retencion_observaciones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "v_registro_compras";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "retencion_observaciones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: true;
+            referencedRelation: "v_retencion_por_avisar";
+            referencedColumns: ["comprobante_id"];
           },
         ];
       };
@@ -3553,7 +3687,21 @@ export type Database = {
             foreignKeyName: "oc_items_comprobante_id_fkey";
             columns: ["comprobante_id"];
             isOneToOne: false;
+            referencedRelation: "v_recibos_retencion";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "oc_items_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
             referencedRelation: "v_registro_compras";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "oc_items_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_retencion_por_avisar";
             referencedColumns: ["comprobante_id"];
           },
           {
@@ -3727,7 +3875,21 @@ export type Database = {
             foreignKeyName: "oc_items_comprobante_id_fkey";
             columns: ["comprobante_id"];
             isOneToOne: false;
+            referencedRelation: "v_recibos_retencion";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "oc_items_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
             referencedRelation: "v_registro_compras";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "oc_items_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_retencion_por_avisar";
             referencedColumns: ["comprobante_id"];
           },
           {
@@ -3872,7 +4034,21 @@ export type Database = {
             foreignKeyName: "oc_items_comprobante_id_fkey";
             columns: ["comprobante_id"];
             isOneToOne: false;
+            referencedRelation: "v_recibos_retencion";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "oc_items_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
             referencedRelation: "v_registro_compras";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "oc_items_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_retencion_por_avisar";
             referencedColumns: ["comprobante_id"];
           },
           {
@@ -4271,6 +4447,40 @@ export type Database = {
           },
         ];
       };
+      v_recibos_retencion: {
+        Row: {
+          alerta: boolean | null;
+          causa: string | null;
+          comprobante_id: number;
+          constancia_fecha: string | null;
+          constancia_motivo: string | null;
+          fecha_emision: string;
+          fecha_pago: string | null;
+          historico: boolean;
+          numero: string;
+          obra_ids: number[] | null;
+          observacion: string | null;
+          ordenes: Json | null;
+          pagado: boolean | null;
+          por_avisar: boolean | null;
+          proveedor: string;
+          proveedor_id: number;
+          retencion: number;
+          ruc: string;
+          serie: string;
+          total: number;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: "comprobantes_proveedor_id_fkey";
+            columns: ["proveedor_id"];
+            isOneToOne: false;
+            referencedRelation: "proveedores";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       v_registro_compras: {
         Row: {
           asiento_id: number | null;
@@ -4424,6 +4634,52 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "obras";
             referencedColumns: ["id"];
+          },
+        ];
+      };
+      v_retencion_por_avisar: {
+        Row: {
+          anterior: number;
+          comprobante_id: number;
+          constancia_fecha: string | null;
+          neto: number | null;
+          nueva: number;
+          numero: string;
+          numero_oc: string;
+          obra_id: number;
+          proveedor_id: number;
+          serie: string;
+          total: number;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: "comprobantes_proveedor_id_fkey";
+            columns: ["proveedor_id"];
+            isOneToOne: false;
+            referencedRelation: "proveedores";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "oc_items_obra_id_numero_oc_fkey";
+            columns: ["obra_id", "numero_oc"];
+            isOneToOne: false;
+            referencedRelation: "ordenes_compra";
+            referencedColumns: ["obra_id", "numero"];
+          },
+          {
+            foreignKeyName: "oc_items_obra_id_numero_oc_fkey";
+            columns: ["obra_id", "numero_oc"];
+            isOneToOne: false;
+            referencedRelation: "v_ordenes";
+            referencedColumns: ["obra_id", "numero"];
+          },
+          {
+            foreignKeyName: "oc_items_obra_id_numero_oc_fkey";
+            columns: ["obra_id", "numero_oc"];
+            isOneToOne: false;
+            referencedRelation: "v_os_retenidas";
+            referencedColumns: ["obra_id", "numero"];
           },
         ];
       };
@@ -4581,6 +4837,10 @@ export type Database = {
         Returns: undefined;
       };
       cerrar_obra: { Args: { p_obra_id: number }; Returns: number };
+      confirmar_aviso_retencion: {
+        Args: { p_comprobante_id: number; p_retencion: number };
+        Returns: undefined;
+      };
       confirmar_precios: {
         Args: { p_numero: string; p_obra_id: number };
         Returns: undefined;
@@ -4730,6 +4990,10 @@ export type Database = {
       fn_faltante_partida: { Args: { p_partida_id: number }; Returns: number };
       fn_garantia_historica: {
         Args: Record<PropertyKey, never>;
+        Returns: undefined;
+      };
+      fn_notificar_retencion: {
+        Args: { p_comprobante_id: number };
         Returns: undefined;
       };
       fn_orden_etapa: {
@@ -4928,6 +5192,10 @@ export type Database = {
       obras_residente: { Args: Record<PropertyKey, never>; Returns: number[] };
       observar_avance: {
         Args: { p_id: number; p_texto: string };
+        Returns: undefined;
+      };
+      observar_retencion: {
+        Args: { p_comprobante_id: number; p_observacion: string };
         Returns: undefined;
       };
       orden_visible_residente: {
