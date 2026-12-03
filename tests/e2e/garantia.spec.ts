@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { sql, sql1, sqlScript, uidDe } from "./lib";
+import { sql, sql1, sqlScript, uidDe, fotoSuspension } from "./lib";
 
 // Retención por garantía de las OS, su devolución en una OS de retenciones y los borradores de Nueva OC / OS en la cuenta.
 
@@ -279,6 +279,7 @@ test.describe("@logistica pantallas de garantía y borradores", () => {
     const [pct, fechaS, pathS, opS] = sql(
       `select retencion_4ta_pct, coalesce(suspension_4ta_fecha::text, ''), coalesce(suspension_4ta_path, ''), coalesce(suspension_4ta_operacion, '') from proveedores where id = ${prov}`,
     )[0];
+    const dejar = fotoSuspension(prov);
     sql(`update proveedores set suspension_4ta_fecha = null, suspension_4ta_path = null, suspension_4ta_operacion = null where id = ${prov}`);
     const nombre = `E2E GARANTIA ${Date.now()}`;
     // Con id negativo: las pruebas que corren a la vez buscan órdenes desde la obra más nueva, y no deben tomar estas.
@@ -337,6 +338,7 @@ test.describe("@logistica pantallas de garantía y borradores", () => {
            delete from obra_etapas where obra_id = ${obra}; delete from obras where id = ${obra};
            update proveedores set retencion_4ta_pct = ${pct}, suspension_4ta_fecha = ${fechaS ? `'${fechaS}'` : "null"}, suspension_4ta_path = ${pathS ? `'${pathS}'` : "null"},
              suspension_4ta_operacion = ${opS ? `'${opS}'` : "null"} where id = ${prov};`);
+      await dejar();
     }
   });
 });

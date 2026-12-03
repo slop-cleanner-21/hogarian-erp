@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "./fixtures";
-import { sql, sql1, sqlScript, uidDe } from "./lib";
+import { sql, sql1, sqlScript, uidDe, fotoSuspension } from "./lib";
 
 // Prod 1: la OS se crea con su comprobante (define el contrato) y la fecha de inicio; el N° no se escribe;
 // la OC sin guía pasa directo a Tesorería al facturarla; retención de 4ta por proveedor y su suspensión;
@@ -163,48 +163,48 @@ test.describe("@prod1 @logistica facturar: guía y retención", () => {
         await fetch(`${sb}/storage/v1/object/comprobantes`, { method: "DELETE", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ prefixes: [ruta] }) });
       }
     });
-  });
 
-  test("la base: el contrato no puede ser el archivo del comprobante (al subirlo ni, al revés, al enviar a Tesorería)", async () => {
-    const fila = sql(
-      `select o.obra_id, o.numero, min(i.comprobante_id) from ordenes_compra o join oc_items i on i.obra_id = o.obra_id and i.numero_oc = o.numero
-        where o.tipo = 'OS' and o.estado = 'FACTURADA' and not o.historico and not o.es_retencion and i.comprobante_id is not null
-          and os_lleva_contrato(o.obra_id, o.numero)
-        group by 1, 2 order by o.obra_id desc, o.numero limit 1`,
-    )[0];
-    test.skip(!fila, "no hay OS facturada");
-    const [obra, numero, comp] = fila;
-    const uid = uidDe("LOGISTICA");
-    // Archivos simulados en el almacenamiento (todo se deshace): el comprobante y el «contrato» con el mismo MD5 y tamaño.
-    const objeto = (bucket: string, nombre: string, etag: string) =>
-      `insert into storage.objects (bucket_id, name, metadata) values ('${bucket}', '${nombre}', '{"eTag": "\\"${etag}\\"", "size": 2217}'::jsonb);`;
-    const probar = (antes: string, q: string) => {
-      const filas = sqlScript(`begin;
-        delete from adjuntos where tipo = 'CONTRATO' and obra_id = ${obra} and numero_oc = '${numero}';
-        ${objeto("comprobantes", `e2e/comp-${comp}.pdf`, "aaa")}
-        update comprobantes set archivo_path = 'e2e/comp-${comp}.pdf' where id = ${comp};
-        ${objeto("documentos", `${obra}/${numero}/CONTRATO/igual.pdf`, "aaa")}
-        ${objeto("documentos", `${obra}/${numero}/CONTRATO/firmado.pdf`, "bbb")}
-        ${antes}
-        select set_config('request.jwt.claims', '{"sub":"${uid}","role":"authenticated"}', true) is null;
-        set local role authenticated;
-        do $$ begin
-          ${q};
-          perform set_config('t.r', 'ok', true);
-        exception when others then
-          perform set_config('t.r', 'error: ' || sqlerrm, true);
-        end $$;
-        select 'r', current_setting('t.r');
-        rollback;`);
-      return filas.find((f) => f[0] === "r")?.[1];
-    };
-    const adjunto = (nombre: string) =>
-      `insert into adjuntos (obra_id, numero_oc, tipo, path, nombre) values (${obra}, '${numero}', 'CONTRATO', '${obra}/${numero}/CONTRATO/${nombre}', '${nombre}')`;
-    expect(probar("", adjunto("igual.pdf")), "el mismo archivo que el comprobante").toMatch(/es el comprobante .* de la orden, no el contrato/);
-    expect(probar("", adjunto("firmado.pdf")), "otro archivo").toBe("ok");
-    // Al revés: el contrato ya estaba (sin pasar por la revisión) y el comprobante resultó ser ese mismo archivo.
-    const yaEstaba = `alter table adjuntos disable trigger adjuntos_contrato_no_comprobante; ${adjunto("igual.pdf")}; alter table adjuntos enable trigger adjuntos_contrato_no_comprobante;`;
-    expect(probar(yaEstaba, `perform enviar_a_tesoreria(${obra}, '${numero}')`)).toMatch(/Falta el contrato firmado/);
+    test("la base: el contrato no puede ser el archivo del comprobante (al subirlo ni, al revés, al enviar a Tesorería)", async () => {
+      const fila = sql(
+        `select o.obra_id, o.numero, min(i.comprobante_id) from ordenes_compra o join oc_items i on i.obra_id = o.obra_id and i.numero_oc = o.numero
+          where o.tipo = 'OS' and o.estado = 'FACTURADA' and not o.historico and not o.es_retencion and i.comprobante_id is not null
+            and os_lleva_contrato(o.obra_id, o.numero)
+          group by 1, 2 order by o.obra_id desc, o.numero limit 1`,
+      )[0];
+      test.skip(!fila, "no hay OS facturada");
+      const [obra, numero, comp] = fila;
+      const uid = uidDe("LOGISTICA");
+      // Archivos simulados en el almacenamiento (todo se deshace): el comprobante y el «contrato» con el mismo MD5 y tamaño.
+      const objeto = (bucket: string, nombre: string, etag: string) =>
+        `insert into storage.objects (bucket_id, name, metadata) values ('${bucket}', '${nombre}', '{"eTag": "\\"${etag}\\"", "size": 2217}'::jsonb);`;
+      const probar = (antes: string, q: string) => {
+        const filas = sqlScript(`begin;
+          delete from adjuntos where tipo = 'CONTRATO' and obra_id = ${obra} and numero_oc = '${numero}';
+          ${objeto("comprobantes", `e2e/comp-${comp}.pdf`, "aaa")}
+          update comprobantes set archivo_path = 'e2e/comp-${comp}.pdf' where id = ${comp};
+          ${objeto("documentos", `${obra}/${numero}/CONTRATO/igual.pdf`, "aaa")}
+          ${objeto("documentos", `${obra}/${numero}/CONTRATO/firmado.pdf`, "bbb")}
+          ${antes}
+          select set_config('request.jwt.claims', '{"sub":"${uid}","role":"authenticated"}', true) is null;
+          set local role authenticated;
+          do $$ begin
+            ${q};
+            perform set_config('t.r', 'ok', true);
+          exception when others then
+            perform set_config('t.r', 'error: ' || sqlerrm, true);
+          end $$;
+          select 'r', current_setting('t.r');
+          rollback;`);
+        return filas.find((f) => f[0] === "r")?.[1];
+      };
+      const adjunto = (nombre: string) =>
+        `insert into adjuntos (obra_id, numero_oc, tipo, path, nombre) values (${obra}, '${numero}', 'CONTRATO', '${obra}/${numero}/CONTRATO/${nombre}', '${nombre}')`;
+      expect(probar("", adjunto("igual.pdf")), "el mismo archivo que el comprobante").toMatch(/es el comprobante .* de la orden, no el contrato/);
+      expect(probar("", adjunto("firmado.pdf")), "otro archivo").toBe("ok");
+      // Al revés: el contrato ya estaba (sin pasar por la revisión) y el comprobante resultó ser ese mismo archivo.
+      const yaEstaba = `alter table adjuntos disable trigger adjuntos_contrato_no_comprobante; ${adjunto("igual.pdf")}; alter table adjuntos enable trigger adjuntos_contrato_no_comprobante;`;
+      expect(probar(yaEstaba, `perform enviar_a_tesoreria(${obra}, '${numero}')`)).toMatch(/Falta el contrato firmado/);
+    });
   });
 
   test("RHE: 8 % del proveedor sobre S/ 1,500, nada con suspensión vigente, y aviso si cambia el contrato", async ({ abrir }, info) => {
@@ -218,6 +218,7 @@ test.describe("@prod1 @logistica facturar: guía y retención", () => {
     test.skip(!fila, "no hay OS con precios confirmados sin facturar");
     const [obra, numero, prov, antes] = fila;
     const [pct, fechaS, pathS, opS] = sql(`select retencion_4ta_pct, coalesce(suspension_4ta_fecha::text, ''), coalesce(suspension_4ta_path, ''), coalesce(suspension_4ta_operacion, '') from proveedores where id = ${prov}`)[0];
+    const dejar = fotoSuspension(prov);
     try {
       sql(`update proveedores set retencion_4ta_pct = 8, suspension_4ta_fecha = null, suspension_4ta_path = null, suspension_4ta_operacion = null where id = ${prov};
            update ordenes_compra set comprobante_tipo = 'RXH' where obra_id = ${obra} and numero = '${numero}'`);
@@ -234,9 +235,18 @@ test.describe("@prod1 @logistica facturar: guía y retención", () => {
       await page.getByRole("listbox", { name: "Tipo de comprobante" }).getByRole("option", { name: "Factura", exact: true }).click();
       await expect(hoja.getByText(/el contrato pasa a ser comercial/)).toBeVisible();
 
-      // Con suspensión vigente (otorgada este año) y aprobada por Contabilidad, no se retiene.
-      sql(`update proveedores set suspension_4ta_fecha = date_trunc('year', now() at time zone 'America/Lima')::date, suspension_4ta_path = 'proveedores/e2e/constancia.pdf' where id = ${prov};
-           update constancias_4ta set estado = 'APROBADA' where proveedor_id = ${prov} and estado = 'POR_APROBAR'`);
+      // Con la suspensión cargada y aún por aprobar, un recibo que se registre va sin retención y se advierte que no se podrá pagar.
+      sql(`update proveedores set suspension_4ta_fecha = date_trunc('year', now() at time zone 'America/Lima')::date, suspension_4ta_path = 'proveedores/e2e/constancia.pdf' where id = ${prov}`);
+      await page.reload();
+      await page.getByRole("button", { name: "Registrar comprobante" }).click();
+      await hoja.getByRole("button", { name: "Tipo de comprobante" }).click();
+      await page.getByRole("listbox", { name: "Tipo de comprobante" }).getByRole("option", { name: "Recibo por honorarios", exact: true }).click();
+      await hoja.getByLabel("Total").fill("2000");
+      await expect(hoja.getByLabel("Retención 4ta · suspensión por aprobar")).toHaveValue("S/ 0.00");
+      await expect(hoja).toContainText("Suspensión de 4ta por aprobar: se podrá pagar cuando Contabilidad la apruebe");
+
+      // Aprobada por Contabilidad, no se retiene.
+      sql(`update constancias_4ta set estado = 'APROBADA' where proveedor_id = ${prov} and estado = 'POR_APROBAR'`);
       await page.reload();
       await page.getByRole("button", { name: "Registrar comprobante" }).click();
       await hoja.getByRole("button", { name: "Tipo de comprobante" }).click();
@@ -264,12 +274,14 @@ test.describe("@prod1 @logistica facturar: guía y retención", () => {
     } finally {
       sql(`update proveedores set retencion_4ta_pct = ${pct}, suspension_4ta_fecha = ${fechaS ? `'${fechaS}'` : "null"}, suspension_4ta_path = ${pathS ? `'${pathS}'` : "null"}, suspension_4ta_operacion = ${opS ? `'${opS}'` : "null"} where id = ${prov};
            update ordenes_compra set comprobante_tipo = ${antes ? `'${antes}'` : "null"} where obra_id = ${obra} and numero = '${numero}'`);
+      await dejar();
     }
   });
 
   test("proveedor: la suspensión de 4ta solo se guarda con la constancia y su fecha", async ({ abrir }, info) => {
     test.skip(info.project.name !== "m390", "escribe en la base");
     const [id, ruc, razon] = sql(`select id, ruc_o_cod, razon_social from proveedores where comprobante_habitual = 'RXH' and suspension_4ta_fecha is null order by id limit 1`)[0];
+    const dejar = fotoSuspension(id);
     try {
       const page = await abrir("logistica", `/logistica/proveedores?q=${encodeURIComponent(ruc)}`);
       await page.locator("main").getByRole("button", { name: new RegExp(escRe(razon)) }).first().click();
@@ -297,8 +309,8 @@ test.describe("@prod1 @logistica facturar: guía y retención", () => {
       await expect(hoja).toBeHidden();
       expect(sql1(`select suspension_4ta_fecha || ' ' || (suspension_4ta_path like 'proveedores/${ruc}/suspension-4ta-%') from proveedores where id = ${id}`)).toBe(`${hoyLima()} true`);
     } finally {
-      sql(`update proveedores set suspension_4ta_fecha = null, suspension_4ta_path = null where id = ${id};
-           delete from notificaciones where titulo like '%${razon.replace(/'/g, "''")}' and tipo = 'SUSPENSION_POR_APROBAR'`);
+      sql(`update proveedores set suspension_4ta_fecha = null, suspension_4ta_path = null where id = ${id}`);
+      await dejar();
     }
   });
 });

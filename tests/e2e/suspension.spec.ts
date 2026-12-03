@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { ROLES, sesionApi, sql, sql1, sqlScript, uidDe } from "./lib";
+import { borrarArchivos, ROLES, sesionApi, sql, sql1, sqlScript, uidDe } from "./lib";
 
 // Suspensión de 4ta (migración prod1_suspension_aprobacion): solo con el PDF de la constancia y aprobada por Contabilidad.
 // Por aprobar o rechazada, el recibo va sin retención y la base no deja pagarlo; quitada, vuelve la retención.
@@ -112,6 +112,28 @@ test.describe("@suspension @contabilidad suspensión de 4ta con aprobación de C
     expect(() => como("CONTABILIDAD", `select resolver_suspension_4ta(${id}, true); select resolver_suspension_4ta(${id}, false, 'otra vez')`, cargada)).toThrow(/ya se resolvió/);
   });
 
+  test("el Admin crea la cuenta del Jefe de Contabilidad y también entra a Suspensiones", async ({ abrir }) => {
+    const email = `e2e-conta-${al_azar()}@erp.local`;
+    try {
+      const admin = await abrir("admin", "/admin");
+      await admin.getByRole("button", { name: "Nuevo usuario" }).click();
+      const hoja = admin.getByRole("dialog", { name: "Nuevo usuario" });
+      await hoja.getByLabel("Nombre").fill("Prueba E2E");
+      await hoja.getByLabel("Correo").fill(email);
+      await hoja.getByRole("button", { name: "Rol", exact: true }).click();
+      await admin.getByRole("listbox", { name: "Rol" }).getByRole("option", { name: "Jefe de Contabilidad", exact: true }).click();
+      await hoja.getByRole("radio", { name: "Contraseña" }).click();
+      await hoja.getByRole("button", { name: "Crear cuenta" }).click();
+      await expect(admin.getByRole("dialog", { name: "Cuenta creada" })).toBeVisible();
+      expect(sql1(`select p.rol from perfiles p join auth.users u on u.id = p.user_id where u.email = '${email}'`)).toBe("CONTABILIDAD");
+      await admin.goto("/contabilidad/suspensiones");
+      await expect(admin.getByRole("heading", { name: "Suspensiones" })).toBeVisible();
+    } finally {
+      sqlScript(`delete from public.perfiles where user_id in (select id from auth.users where email = '${email}');
+                 delete from auth.users where email = '${email}';`);
+    }
+  });
+
   test("Contabilidad entra solo a lo suyo: lo que escribía en el MVP está cerrado", () => {
     expect(como("CONTABILIDAD", "select rol_actual()").at(-1)).toEqual(["CONTABILIDAD"]);
     for (const s of ["select contabilizar_comprobante(1)", "select crear_orden_pago(1, 1, 'x', 1, current_date, 'x')", "select asignar_cuenta_item(1, '60')", "select emitir_guia(1, 'x', 'x')"])
@@ -208,7 +230,9 @@ test.describe("@suspension @contabilidad suspensión de 4ta con aprobación de C
       expect(o.retencion()).toEqual(["160.00", "160.00"]);
       expect(o.constancias().map((c) => c[0])).toEqual(["RECHAZADA", "ANULADA"]);
     } finally {
+      const subidos = sql(`select name from storage.objects where bucket_id = 'documentos' and name like 'proveedores/${o.ruc}/%'`).map((f) => f[0]);
       o.borrar();
+      await borrarArchivos(subidos);
     }
   });
 });

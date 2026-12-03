@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 
@@ -78,6 +79,36 @@ export async function sesionApi(sb: string, anon: string, secreta: string, email
   }
   if (!s.access_token) throw new Error(`No pude abrir la sesión de ${email}: ${v.status} ${s.msg ?? ""}`);
   return s;
+}
+
+/**
+ * Para las pruebas que cambian la suspensión de 4ta de un proveedor de los datos de prueba: lo que devuelve deja sus
+ * constancias y retenciones como estaban y quita los avisos y los PDF que se crearon. Se llama después de devolver la ficha.
+ */
+export function fotoSuspension(prov: string) {
+  const [ultima, aviso, inicio] = sql("select coalesce((select max(id) from constancias_4ta), 0), coalesce((select max(id) from notificaciones), 0), now()")[0];
+  const antes = sql(`select coalesce(json_agg(k)::text, '[]') from constancias_4ta k where proveedor_id = ${prov}`).map((f) => f.join("|")).join("");
+  return async () => {
+    sql(`delete from constancias_4ta where proveedor_id = ${prov} and id > ${ultima};
+         update constancias_4ta k set estado = a.estado, motivo = a.motivo, numero_operacion = a.numero_operacion, resuelta_at = a.resuelta_at, resuelta_por = a.resuelta_por
+           from json_populate_recordset(null::constancias_4ta, '${antes.replace(/'/g, "''")}') a where k.id = a.id;
+         select fn_recalcular_retencion_4ta(${prov});
+         delete from notificaciones where id > ${aviso} and tipo like 'SUSPENSION%' and titulo like '%' || (select razon_social from proveedores where id = ${prov})`);
+    await borrarArchivos(sql(`select name from storage.objects where bucket_id = 'documentos' and created_at >= '${inicio}'
+                                and name like 'proveedores/' || (select ruc_o_cod from proveedores where id = ${prov}) || '/%'`).map((f) => f[0]));
+  };
+}
+
+/** Quita archivos del bucket «documentos» local (la tabla no se borra a mano). */
+export async function borrarArchivos(rutas: string[]) {
+  if (!rutas.length || EN_PROD) return;
+  const clave = /^SUPABASE_SECRET_KEY=["']?([^"'\r\n]+)/m.exec(fs.readFileSync(".env.local", "utf8"))![1];
+  const r = await fetch("http://127.0.0.1:55321/storage/v1/object/documentos", {
+    method: "DELETE",
+    headers: { apikey: clave, Authorization: `Bearer ${clave}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ prefixes: rutas }),
+  });
+  if (!r.ok) throw new Error(`No pude borrar los archivos de prueba: ${r.status}`);
 }
 
 /** Un solo valor. */

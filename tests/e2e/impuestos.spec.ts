@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { sql, sql1, sqlScript, uidDe } from "./lib";
+import { sql, sql1, sqlScript, uidDe, fotoSuspension } from "./lib";
 
 // Retención de 4ta, detracción y comprobante de una OS: las hace cumplir la base (migración prod1_impuestos_base), no
 // solo la pantalla. Cada caso corre como Logística dentro de una transacción que se revierte (no deja comprobantes).
@@ -334,6 +334,7 @@ test.describe("@impuestos retención de 4ta, detracción y comprobante de OS en 
     const [obra, numero, id, prov] = fila;
     const antes = sql1(`select row_to_json(c)::text from (select tipo, serie, numero, fecha_emision, total, retencion, detraccion, base, igv, periodo_anotacion from comprobantes where id = ${id}) c`);
     const [pct, fechaS, pathS, opS] = sql(`select retencion_4ta_pct, coalesce(suspension_4ta_fecha::text, ''), coalesce(suspension_4ta_path, ''), coalesce(suspension_4ta_operacion, '') from proveedores where id = ${prov}`)[0];
+    const dejar = fotoSuspension(prov);
     try {
       sql(`update proveedores set retencion_4ta_pct = 8, suspension_4ta_fecha = null, suspension_4ta_path = null, suspension_4ta_operacion = null where id = ${prov}`);
       const page = await abrir("logistica", `/logistica/ordenes/${obra}/${numero}?tipo=OC`);
@@ -360,6 +361,7 @@ test.describe("@impuestos retención de 4ta, detracción y comprobante de OS en 
              from json_populate_record(null::comprobantes, '${antes.replace(/'/g, "''")}') a where c.id = ${id};
            update comprobantes c set detraccion = a.detraccion from json_populate_record(null::comprobantes, '${antes.replace(/'/g, "''")}') a where c.id = ${id};
            delete from comprobantes_historial where comprobante_id = ${id} and motivo = 'e2e impuestos';`);
+      await dejar();
     }
   });
 });
