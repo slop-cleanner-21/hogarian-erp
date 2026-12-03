@@ -5,6 +5,7 @@ import {
   Banknote,
   Building2,
   ClipboardList,
+  FileCheck2,
   FilePlus2,
   Hammer,
   Lightbulb,
@@ -38,7 +39,7 @@ import { HuellaSheet, marcarSalida } from "./huella";
 
 type NavItem = { href: string; label: string; icon: typeof Package; match?: (p: string, s: URLSearchParams) => boolean };
 
-type ClaveModulo = "logistica" | "tesoreria" | "gerencia" | "operaciones" | "admin";
+type ClaveModulo = "logistica" | "tesoreria" | "gerencia" | "contabilidad" | "operaciones" | "admin";
 
 const MODULOS: Record<ClaveModulo, { label: string; roles: Rol[]; nav: NavItem[] }> = {
   logistica: {
@@ -75,6 +76,11 @@ const MODULOS: Record<ClaveModulo, { label: string; roles: Rol[]; nav: NavItem[]
       { href: "/gerencia/items", label: "Ítems", icon: Package },
       { href: "/gerencia/adicionales", label: "Adicionales", icon: FilePlus2 },
     ],
+  },
+  contabilidad: {
+    label: "Contabilidad",
+    roles: ["CONTABILIDAD"],
+    nav: [{ href: "/contabilidad/suspensiones", label: "Suspensiones", icon: FileCheck2 }],
   },
   operaciones: {
     label: "Operaciones",

@@ -1,5 +1,6 @@
 import { osRetenidas } from "@/lib/retenidas";
 import { aLaOrdenRenumerada } from "@/lib/renumeradas";
+import { constanciasDe } from "@/lib/constancias";
 import { cookies } from "next/headers";
 import { rechazosDeOrden } from "@/lib/rechazos";
 import { representanteContratos } from "@/lib/representante";
@@ -97,6 +98,8 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
     { comps, urlsComp },
     { historial, nombreEditor },
     representante,
+    constancias,
+    { data: bloqueo },
   ] = await Promise.all([
     supabase
       .from("proveedores")
@@ -150,7 +153,15 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
       }),
     // El firmante del contrato (solo OS), a la vez que lo demás.
     orden.tipo === "OS" ? representanteContratos(orden.empresa_id ?? null, { conFirma: false }) : Promise.resolve(null),
+    constanciasDe([orden.proveedor_id!]),
+    // Lo que detiene su pago: una suspensión de 4ta sin aprobar.
+    supabase.rpc("bloqueo_4ta_orden", { p_obra_id: Number(obraId), p_numero: numero }),
   ]);
+  const retencionProveedor = {
+    pct: Number(prov?.retencion_4ta_pct ?? 8),
+    constancias: constancias.get(orden.proveedor_id!) ?? [],
+    fichaFecha: prov?.suspension_4ta_fecha ?? null,
+  };
 
   // OS: sus servicios no llevan contrato (todos marcados «sin contrato» por Logística).
   const sinContratoP =
@@ -190,7 +201,8 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
       requiereGuia={cot?.requiere_guia ?? false}
       historico={cot?.historico ?? false}
       retenidaEn={cot?.retenida_en ?? null}
-      retencionProveedor={{ pct: Number(prov?.retencion_4ta_pct ?? 8), suspension: prov?.suspension_4ta_fecha ?? null }}
+      retencionProveedor={retencionProveedor}
+      bloqueo4ta={bloqueo?.[0] ?? null}
       contrato={
         orden.tipo === "OS"
           ? {
@@ -213,7 +225,7 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
           empresaId={orden.empresa_id!}
           proveedorRuc={orden.proveedor_ruc ?? ""}
           esOS={orden.tipo === "OS"}
-          retencionProveedor={{ pct: Number(prov?.retencion_4ta_pct ?? 8), suspension: prov?.suspension_4ta_fecha ?? null }}
+          retencionProveedor={retencionProveedor}
           comprobantes={(comps ?? []).map((c) => ({
             id: c.id!,
             tipo: c.tipo!,

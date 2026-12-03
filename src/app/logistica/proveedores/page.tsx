@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { FiltroOrden } from "@/components/filtro-orden";
 import { SearchBox, VerMas } from "@/components/list-controls";
 import { TopBar, UserMenu } from "@/components/shell";
+import { constanciasDe } from "@/lib/constancias";
 import { filtro, limite as limiteDe, ordenDe } from "@/lib/filtros";
 import { createClient, requireSesion } from "@/lib/supabase/server";
 import { TIPO_COMPROBANTE_LABEL, type TipoComprobante } from "@/lib/types";
@@ -52,6 +53,8 @@ export default async function ProveedoresPage({ searchParams }: PageProps<"/logi
   ]);
   if (error) throw new Error(error.message);
   const tiposMaterial = (tipos ?? []).map((t) => t.codigo);
+  const filas = (data ?? []) as unknown as (ProveedorFicha & { cuenta: { banco: string | null; cuenta_bancaria: string | null } | null })[];
+  const constancias = await constanciasDe(filas.map((p) => p.id));
 
   return (
     <>
@@ -87,9 +90,12 @@ export default async function ProveedoresPage({ searchParams }: PageProps<"/logi
           />
         </div>
         <ProveedoresList
-          proveedores={((data ?? []) as unknown as (ProveedorFicha & { cuenta: { banco: string | null; cuenta_bancaria: string | null } | null })[]).map(
-            ({ cuenta, ...p }) => ({ ...p, banco: cuenta?.banco ?? null, cuenta_bancaria: cuenta?.cuenta_bancaria ?? null }),
-          )}
+          proveedores={filas.map(({ cuenta, ...p }) => ({
+            ...p,
+            banco: cuenta?.banco ?? null,
+            cuenta_bancaria: cuenta?.cuenta_bancaria ?? null,
+            constancias: constancias.get(p.id) ?? [],
+          }))}
           tiposMaterial={tiposMaterial}
         />
         <VerMas visibles={data?.length ?? 0} limite={limite} />

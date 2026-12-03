@@ -23,9 +23,13 @@ SQL
 
 restaurar() {
   psql_local --single-transaction < "$ORIGINAL" && echo "== funciones de prod 1 restauradas"
+  psql_local -c "select public.fn_cierre_mvp_contabilidad(true)" > /dev/null
   rm -f "$ORIGINAL"
 }
 trap restaurar EXIT
+
+# Lo del MVP que Contabilidad escribe, cerrado en prod 1.
+psql_local -c "select public.fn_cierre_mvp_contabilidad(false)" > /dev/null
 
 psql_local --single-transaction <<'SQL'
 create or replace function public.rol_actual() returns text language sql stable security definer set search_path = public

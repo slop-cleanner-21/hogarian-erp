@@ -26,6 +26,8 @@ export type CotizacionData = {
   /** Pagada: el link vale hasta esta fecha (15 días después del pago). */
   vence?: string | null;
   retencion?: number | null;
+  /** La suspensión de 4ta aún no está aprobada. */
+  retencion_por_confirmar?: boolean;
   detraccion?: number | null;
   pagos?: { id: number; fecha: string; monto: number; banco: string | null; operacion: string | null; vouchers: number[] }[] | null;
   /** OS: su contrato (el firmado, si Logística ya lo subió). */
@@ -197,9 +199,15 @@ function Orden({ token, data }: { token: string; data: CotizacionData }) {
   const pagos = data.pagos ?? [];
   return (
     <>
-      {(Number(data.retencion) > 0 || Number(data.detraccion) > 0) && (
+      {(data.retencion_por_confirmar || Number(data.retencion) > 0 || Number(data.detraccion) > 0) && (
         <dl className="num grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-panel bg-surface p-4 text-[15px]">
-          {Number(data.retencion) > 0 && (
+          {data.retencion_por_confirmar && (
+            <>
+              <dt className="text-ink-2">Retención 4ta</dt>
+              <dd className="text-right">por confirmar</dd>
+            </>
+          )}
+          {!data.retencion_por_confirmar && Number(data.retencion) > 0 && (
             <>
               <dt className="text-ink-2">Retención 4ta</dt>
               <dd className="text-right">− {soles(Number(data.retencion))}</dd>

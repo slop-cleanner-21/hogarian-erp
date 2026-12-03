@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Field, Input, NumberInput, inputClass } from "@/components/ui/field";
 import { SearchSelect } from "@/components/ui/search-select";
 import { Sheet } from "@/components/ui/sheet";
-import { cn, fecha, soles } from "@/lib/format";
-import { retencion4ta, suspensionVigente } from "@/lib/retencion";
+import { cn, fecha, hoyISO, soles } from "@/lib/format";
+import { esperaSuspension, etiquetaRetencion, retencion4ta, type Retenido4ta } from "@/lib/retencion";
 import { createClient } from "@/lib/supabase/client";
 import { TIPO_COMPROBANTE_LABEL, type TipoComprobante } from "@/lib/types";
 import { editarComprobante } from "../../../actions";
@@ -46,8 +46,8 @@ export function ComprobantesOrden({
   proveedorRuc: string;
   /** Una OS solo lleva factura o recibo por honorarios. */
   esOS: boolean;
-  /** % de retención de 4ta del proveedor y fecha de su suspensión (si tiene). */
-  retencionProveedor: { pct: number; suspension: string | null };
+  /** % de retención de 4ta del proveedor y sus constancias de suspensión. */
+  retencionProveedor: Retenido4ta;
 }) {
   const [editando, setEditando] = useState<ComprobanteOrden | null>(null);
   const [historial, setHistorial] = useState<number | null>(null);
@@ -147,7 +147,7 @@ function EditarComprobante({
   numero: string;
   carpeta: string;
   esOS: boolean;
-  retencionProveedor: { pct: number; suspension: string | null };
+  retencionProveedor: Retenido4ta;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -165,7 +165,7 @@ function EditarComprobante({
   const totalNum = Number(total) || 0;
   const sinCambio = tipo === c.tipo && fechaEmision === c.fecha_emision && Math.round(totalNum * 100) === Math.round(c.total * 100);
   const retencion = sinCambio ? c.retencion : tipo === "RXH" ? retencion4ta(totalNum, fechaEmision, retencionProveedor) : 0;
-  const suspendida = tipo === "RXH" && suspensionVigente(retencionProveedor.suspension, fechaEmision);
+  const sinPago = !sinCambio && tipo === "RXH" ? esperaSuspension(totalNum, fechaEmision, retencionProveedor.constancias, hoyISO()) : null;
   const tipos = Object.entries(TIPO_COMPROBANTE_LABEL)
     .filter(([value]) => !esOS || value === "FACTURA" || value === "RXH" || value === c.tipo)
     .map(([value, label]) => ({ value, label }));
@@ -251,19 +251,16 @@ function EditarComprobante({
             <NumberInput value={total} onChange={(e) => con(setTotal)(e.target.value)} />
           </Field>
           {(tipo === "RXH" || retencion > 0) && (
-            <Field
-              label={
-                sinCambio
-                  ? "Retención 4ta"
-                  : suspendida
-                    ? `Retención 4ta · suspendida ${retencionProveedor.suspension!.slice(0, 4)}`
-                    : `Retención 4ta (${retencionProveedor.pct} %)`
-              }
-            >
+            <Field label={sinCambio ? "Retención 4ta" : etiquetaRetencion(fechaEmision, retencionProveedor)}>
               <Input value={soles(retencion)} readOnly tabIndex={-1} className="num bg-ink/5 text-right text-ink-2" />
             </Field>
           )}
         </div>
+        {sinPago && (
+          <p role="status" className="rounded-field bg-warn-bg px-3 py-2 font-semibold text-warn">
+            {sinPago}
+          </p>
+        )}
         <input ref={fileRef} type="file" hidden accept="application/pdf,image/*,text/xml" onChange={(e) => con(setArchivo)(e.target.files?.[0] ?? null)} />
         <button
           type="button"

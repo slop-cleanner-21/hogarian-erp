@@ -107,6 +107,7 @@ export function DetallePago({
   entregas,
   contexto,
   bloqueo = null,
+  pagoDetenido = null,
 }: {
   titulo: string;
   /** Etiqueta, valor y si se puede copiar (datos para hacer la transferencia). */
@@ -128,6 +129,8 @@ export function DetallePago({
   carpetaVoucher: string;
   /** Motivo por el que aún no se puede aprobar el pago (p. ej. falta la guía). */
   bloqueo?: string | null;
+  /** En pocas palabras, junto al botón (suspensión de 4ta por aprobar o rechazada). */
+  pagoDetenido?: string | null;
   /** Entregas con fotos de la orden (solo lectura). */
   entregas?: React.ReactNode;
   /** La orden dentro del presupuesto de la obra (obra, etapas e ítems). */
@@ -577,7 +580,15 @@ export function DetallePago({
 
       {pendiente && (
         <ActionBar
-          arriba={!bloqueo && <Faltan items={[!banco && "banco", operacion.trim() === "" && "N° de operación", vouchers.length === 0 && "voucher"]} />}
+          arriba={
+            pagoDetenido ? (
+              <p role="status" aria-label="Pago detenido" className="rounded-field bg-warn-bg px-3 py-2 text-[15px] font-medium text-warn">
+                {pagoDetenido}
+              </p>
+            ) : (
+              !bloqueo && <Faltan items={[!banco && "banco", operacion.trim() === "" && "N° de operación", vouchers.length === 0 && "voucher"]} />
+            )
+          }
         >
           <Button variant="secondary" disabled={pending} onClick={() => setRechazar(true)}>
             Rechazar

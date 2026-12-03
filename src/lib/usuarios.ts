@@ -7,7 +7,7 @@ export const ROL_LABEL: Record<Rol, string> = {
   GERENCIA: "Gerencia",
   JEFE_OPERACIONES: "Jefe de Operaciones",
   ADMIN: "Administrador",
-  CONTABILIDAD: "Contabilidad",
+  CONTABILIDAD: "Jefe de Contabilidad",
   RESIDENTE: "Residente",
   OPERACIONES: "Ing. de Operaciones",
   OBRAS: "Obras",

@@ -175,8 +175,8 @@ test.describe("@admin @roles varios roles", () => {
         "cada uno ve solo los suyos",
       ).toEqual(["1"]);
 
-      sql(`insert into perfil_roles (user_id, rol) values ('${c.id}', 'GERENCIA'), ('${c.id}', 'CONTABILIDAD')`);
-      expect(() => como(c.id, `select cambiar_rol('CONTABILIDAD')`), "un rol sin módulo en prod 1").toThrow(/No tienes ese rol/);
+      sql(`insert into perfil_roles (user_id, rol) values ('${c.id}', 'GERENCIA'), ('${c.id}', 'RESIDENTE')`);
+      expect(() => como(c.id, `select cambiar_rol('RESIDENTE')`), "un rol sin módulo en prod 1").toThrow(/No tienes ese rol/);
       // Un rol a la vez: como Gerencia no tiene lo de Tesorería, aunque también lo sea.
       expect(como(c.id, `select cambiar_rol('GERENCIA'); select rol_actual()`).at(-1)).toEqual(["GERENCIA"]);
       expect(() => como(c.id, `select cambiar_rol('GERENCIA'); select exigir_rol('TESORERIA')`)).toThrow(/No tienes permiso/);

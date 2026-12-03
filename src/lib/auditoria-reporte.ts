@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 export const TABLA_LABEL: Record<string, string> = {
   sesion: "Sesión",
   sugerencias: "Sugerencia",
+  constancias_4ta: "Constancia de suspensión de 4ta",
   huellas: "Huella",
   usuarios: "Cuenta de usuario",
   ordenes_compra: "Orden",

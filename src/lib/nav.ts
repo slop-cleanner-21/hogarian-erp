@@ -2,10 +2,10 @@ import type { Rol } from "./types";
 
 export const HOME_BY_ROL: Record<Rol, string> = {
   LOGISTICA: "/logistica",
-  // Roles sin módulo en prod 1: van a «Sin acceso».
-  CONTABILIDAD: "/sin-acceso",
+  CONTABILIDAD: "/contabilidad/suspensiones",
   TESORERIA: "/tesoreria",
   ADMIN: "/logistica",
+  // Roles sin módulo en prod 1: van a «Sin acceso».
   RESIDENTE: "/sin-acceso",
   GERENCIA: "/gerencia/obras",
   // Prod 1: lo mismo que el Jefe (el seguimiento).

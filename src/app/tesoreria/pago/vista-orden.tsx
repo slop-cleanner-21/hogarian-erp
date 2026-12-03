@@ -9,6 +9,7 @@ import { cookieDiseno, leerDisenoItems } from "@/lib/diseno";
 import { cargarEntregas } from "@/lib/entregas";
 import { fecha } from "@/lib/format";
 import { pagosDeOrden } from "@/lib/pagos-orden";
+import { motivoSinPago } from "@/lib/retencion";
 import { rechazosDeOrden } from "@/lib/rechazos";
 import { todas } from "@/lib/paginar";
 import { urlPublica } from "@/lib/supabase/config";
@@ -81,6 +82,7 @@ export async function vistaOrden(
     { data: avance },
     entregas,
     { data: otrasLineas },
+    { data: bloqueo4ta },
   ] = await Promise.all([
     todas((a, b) =>
       supabase
@@ -121,7 +123,10 @@ export async function vistaOrden(
     modo === "tesoreria" && comprobanteIds.length
       ? supabase.from("oc_items").select("obra_id, numero_oc").in("comprobante_id", comprobanteIds)
       : { data: [] as { obra_id: number; numero_oc: string }[] },
+    // Lo que detiene su pago: una suspensión de 4ta sin aprobar.
+    supabase.rpc("bloqueo_4ta_orden", { p_obra_id: obraId, p_numero: numero }),
   ]);
+  const sinPago4ta = bloqueo4ta?.[0] ? motivoSinPago(bloqueo4ta[0].estado) : null;
   const historicos = new Set((compHist ?? []).map((c) => c.id));
 
   // Precios de otras órdenes del mismo ítem (la actual no cuenta para comparar).
@@ -208,7 +213,9 @@ export async function vistaOrden(
     // En la consulta no se paga: sin saldo, no hay formulario ni acciones.
     saldo: modo === "tesoreria" && doc?.estado === "PENDIENTE" ? Number(doc.saldo) : 0,
     pagos,
-    bloqueo: modo === "tesoreria" && doc?.falta_guia ? "Falta la guía de remisión: Logística debe registrarla antes del pago" : null,
+    bloqueo:
+      modo !== "tesoreria" ? null : doc?.falta_guia ? "Falta la guía de remisión: Logística debe registrarla antes del pago" : sinPago4ta,
+    pagoDetenido: modo === "tesoreria" && bloqueo4ta?.[0] ? `Suspensión de 4ta ${bloqueo4ta[0].estado === "RECHAZADA" ? "rechazada" : "por aprobar"}` : null,
     entregas: (entregas || extraEntregas) && (
       <>
         {entregas && <Entregas obraId={obraId} numero={numero} lineas={entregas.lineas} entregas={entregas.entregas} />}

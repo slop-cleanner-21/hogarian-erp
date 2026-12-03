@@ -43,6 +43,7 @@ const LECTURA = tabla(`
   avances                      T   T   T   P   T   T   T   0
   comprobantes                 T   T   T   0   T   T   0   0
   comprobantes_historial       T   T   T   0   0   0   0   0
+  constancias_4ta              T   T   T   0   T   0   0   0
   cotizacion_accesos           T   0   0   0   0   0   0   0
   cuentas_contables            T   T   0   0   T   0   0   0
   datos_demo                   0   0   0   0   0   0   0   0
@@ -165,6 +166,7 @@ const RPC: Record<string, string> = {
   rechazar_documento: "TES",
   reemplazar_residente: "GER JEF",
   reenviar_cotizacion: "LOG",
+  resolver_suspension_4ta: "CON",
   registrar_avance: "RES",
   registrar_comprobante: "LOG",
   // Solo recalcula la retención de 4ta de los recibos sin pagar (20261110100000_prod1_retencion_al_pagar).
@@ -186,7 +188,7 @@ const RPC: Record<string, string> = {
 };
 // Funciones de lectura o internas que no necesitan fila en RPC; anular_requerimiento va aparte (mira el
 // requerimiento antes que el rol, así que se prueba en SQL revertido).
-const SIN_ROL = /^(fn_|rol_|mi_rol$|es_residente$|obras_residente$|orden_visible_residente$|ruta_obra_residente$|exigir_rol$|faltante$|glosa_rhe_defecto$|siguiente_numero_oc$|token_cotizacion_de$|rol_prod1$|get_cotizacion$|enviar_cotizacion$|anular_requerimiento$|sesion_bloqueada$|cambiar_rol$|enviar_sugerencia$|bloqueo_estado$|bloqueo_activar$)/;
+const SIN_ROL = /^(fn_|rol_|mi_rol$|es_residente$|obras_residente$|orden_visible_residente$|ruta_obra_residente$|exigir_rol$|faltante$|glosa_rhe_defecto$|siguiente_numero_oc$|token_cotizacion_de$|rol_prod1$|get_cotizacion$|enviar_cotizacion$|anular_requerimiento$|sesion_bloqueada$|cambiar_rol$|enviar_sugerencia$|bloqueo_estado$|bloqueo_activar$|bloqueo_4ta_orden$|es_constancia_4ta$|link_retencion_por_confirmar$)/;
 const DENEGADO =
   /No tienes permiso|^Solo (Recursos Humanos|Operaciones|Gerencia|Logística|Contabilidad|Tesorería|el Jefe|los residentes|quien lo creó)|Inicia sesión|permission denied for function/i;
 
@@ -204,11 +206,15 @@ const ARCHIVOS: [string, string, string, string][] = [
   ["avances de obras del residente", "documentos", "name like 'avances/%' and split_part(name, '/', 2) in ({res})", "LOG CON TES RES GER OPS JEF"],
 ];
 
-// Prod 1 (20261105130000_prod1_seguridad), sobre la matriz del MVP: Contabilidad, Residente y RRHH no existen para
-// la base (como sin perfil), y el Jefe de Operaciones no pasa ninguna función que escriba ni ve archivos salvo las
-// fotos de las entregas. El Ingeniero de Operaciones (OPS) tiene exactamente lo mismo que el Jefe
-// (20261106110000_prod1_ing_operaciones).
-const FUERA = ["CON", "RES", "RRHH"];
+// Prod 1 (20261105130000_prod1_seguridad), sobre la matriz del MVP: Residente y RRHH no existen para la base (como
+// sin perfil), y el Jefe de Operaciones no pasa ninguna función que escriba ni ve archivos salvo las fotos de las
+// entregas. El Ingeniero de Operaciones (OPS) tiene exactamente lo mismo que el Jefe (20261106110000_prod1_ing_operaciones).
+// Contabilidad entra (20261203100000_prod1_suspension_aprobacion), pero lo que el MVP le dejaba escribir queda cerrado.
+const FUERA = ["RES", "RRHH"];
+const CERRADO_CON = [
+  "actualizar_periodo_anotacion", "anular_orden_pago", "asignar_cuenta_item", "asignar_cuenta_items", "cambiar_destino_igv",
+  "contabilizar_comprobante", "contabilizar_pago", "crear_orden_pago", "emitir_guia", "enviar_op_a_tesoreria",
+];
 const sin = (s: string, quitar: string[]) => s.split(/\s+/).filter((k) => k && !quitar.includes(k)).join(" ");
 /** OPS pasa donde pasa el Jefe, y en nada más. */
 const comoJefe = (s: string) => {
@@ -219,12 +225,12 @@ for (const fila of Object.values(LECTURA)) {
   for (const k of FUERA) if (fila[k as Corto] !== "X") fila[k as Corto] = "0";
   fila.OPS = fila.JEF;
 }
-for (const e of ESCRITURA) e[1] = comoJefe(sin(e[1], FUERA));
+for (const e of ESCRITURA) e[1] = comoJefe(sin(e[1], ["cuentas_contables", "ordenes_pago"].includes(e[0]) ? [...FUERA, "CON"] : FUERA));
 // Ítems: Logística solo cambia tipo_material (el PATCH de la prueba va sobre la clave); lo prueba seguridad.spec.
 ESCRITURA.find(([t]) => t === "items")![1] = "";
 const RPC_MVP = { ...RPC };
 // mo_partidas solo lee: el Jefe la sigue usando.
-for (const fn of Object.keys(RPC)) RPC[fn] = comoJefe(sin(RPC[fn], fn === "mo_partidas" ? FUERA : [...FUERA, "JEF"]));
+for (const fn of Object.keys(RPC)) RPC[fn] = comoJefe(sin(RPC[fn], [...FUERA, ...(fn === "mo_partidas" ? [] : ["JEF"]), ...(CERRADO_CON.includes(fn) ? ["CON"] : [])]));
 for (const a of ARCHIVOS) a[3] = comoJefe(sin(a[3], a[0].startsWith("entregas") ? FUERA : [...FUERA, "JEF"]));
 
 // ---------------------------------------------------------------------------------------------------------
@@ -488,8 +494,8 @@ test.describe("@permisos funciones (RPC)", () => {
     );
   });
 
-  test("anon solo ejecuta get_cotizacion y enviar_cotizacion", async () => {
-    expect(B.fnsAnon).toEqual(["enviar_cotizacion", "get_cotizacion"]);
+  test("anon solo ejecuta las funciones del link del proveedor", async () => {
+    expect(B.fnsAnon).toEqual(["enviar_cotizacion", "get_cotizacion", "link_retencion_por_confirmar"]);
     // Token inexistente: falla dentro de la función (no por permisos) y no escribe nada.
     const r = await api(null, "POST", "/rest/v1/rpc/enviar_cotizacion", { p_token: crypto.randomUUID(), p_precios: null });
     expect(r.msg).toMatch(/link ya no está disponible/);

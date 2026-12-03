@@ -234,8 +234,9 @@ test.describe("@prod1 @logistica facturar: guía y retención", () => {
       await page.getByRole("listbox", { name: "Tipo de comprobante" }).getByRole("option", { name: "Factura", exact: true }).click();
       await expect(hoja.getByText(/el contrato pasa a ser comercial/)).toBeVisible();
 
-      // Con suspensión vigente (otorgada este año), no se retiene.
-      sql(`update proveedores set suspension_4ta_fecha = date_trunc('year', now() at time zone 'America/Lima')::date, suspension_4ta_path = 'proveedores/e2e/constancia.pdf' where id = ${prov}`);
+      // Con suspensión vigente (otorgada este año) y aprobada por Contabilidad, no se retiene.
+      sql(`update proveedores set suspension_4ta_fecha = date_trunc('year', now() at time zone 'America/Lima')::date, suspension_4ta_path = 'proveedores/e2e/constancia.pdf' where id = ${prov};
+           update constancias_4ta set estado = 'APROBADA' where proveedor_id = ${prov} and estado = 'POR_APROBAR'`);
       await page.reload();
       await page.getByRole("button", { name: "Registrar comprobante" }).click();
       await hoja.getByRole("button", { name: "Tipo de comprobante" }).click();
@@ -280,7 +281,11 @@ test.describe("@prod1 @logistica facturar: guía y retención", () => {
       await hoja.getByRole("button", { name: "Guardar" }).click();
       await expect(hoja.getByRole("alert")).toHaveText(/constancia/);
       await seccion.getByLabel("Fecha de la constancia").fill(hoyLima());
-      await expect(seccion).toContainText(`Vigente hasta el 31/12/${hoyLima().slice(0, 4)}`);
+      // Solo vale con su PDF: una foto no sirve.
+      await seccion.locator('input[type="file"]').setInputFiles(path.resolve("tests/e2e/archivos/ariant.png"));
+      await expect(hoja.getByRole("alert")).toHaveText("Falta la constancia de suspensión de 4ta categoría (PDF)");
+      await seccion.locator('input[type="file"]').setInputFiles({ name: "constancia.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF") });
+      await expect(seccion).toContainText(`Vale hasta el 31/12/${hoyLima().slice(0, 4)}`);
       // La de hoy rige desde mañana: el % se queda en 8 y la ficha dice desde cuándo no se retiene.
       if (!hoyLima().endsWith("-12-31")) {
         const manana = new Date(`${hoyLima()}T12:00:00Z`);
@@ -288,12 +293,12 @@ test.describe("@prod1 @logistica facturar: guía y retención", () => {
         const [y, m, d] = manana.toISOString().slice(0, 10).split("-");
         await expect(seccion).toContainText(`ni en los que se paguen del ${d}/${m}/${y.slice(2)} al 31/12/${y.slice(2)}, por la suspensión.`);
       }
-      await seccion.locator('input[type="file"]').setInputFiles(path.resolve("tests/e2e/archivos/ariant.png"));
       await hoja.getByRole("button", { name: "Guardar" }).click();
       await expect(hoja).toBeHidden();
       expect(sql1(`select suspension_4ta_fecha || ' ' || (suspension_4ta_path like 'proveedores/${ruc}/suspension-4ta-%') from proveedores where id = ${id}`)).toBe(`${hoyLima()} true`);
     } finally {
-      sql(`update proveedores set suspension_4ta_fecha = null, suspension_4ta_path = null where id = ${id}`);
+      sql(`update proveedores set suspension_4ta_fecha = null, suspension_4ta_path = null where id = ${id};
+           delete from notificaciones where titulo like '%${razon.replace(/'/g, "''")}' and tipo = 'SUSPENSION_POR_APROBAR'`);
     }
   });
 });

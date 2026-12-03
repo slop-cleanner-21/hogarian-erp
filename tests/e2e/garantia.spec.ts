@@ -300,7 +300,7 @@ test.describe("@logistica pantallas de garantía y borradores", () => {
       const page = await abrir("logistica", `/logistica/ordenes/${obra}/E2E-S?tipo=OS`);
       const aviso = page.getByText("Sin suspensión de 4ta: pídele la constancia al proveedor");
       await expect(aviso).toBeVisible();
-      sql(`update proveedores set suspension_4ta_fecha = current_date, suspension_4ta_operacion = '12345678' where id = ${prov}`);
+      sql(`update proveedores set suspension_4ta_fecha = current_date, suspension_4ta_path = 'proveedores/e2e/constancia.pdf' where id = ${prov}`);
       await page.reload();
       await expect(page.getByText("Retención por garantía").first()).toBeVisible();
       await expect(aviso).toHaveCount(0);

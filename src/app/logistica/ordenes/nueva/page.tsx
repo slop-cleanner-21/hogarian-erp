@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { constanciasDe } from "@/lib/constancias";
 import { todas } from "@/lib/paginar";
 import { createClient, requireSesion } from "@/lib/supabase/server";
 import type { BorradorCuenta, DatosBorrador } from "@/lib/borrador-orden";
@@ -41,7 +42,7 @@ export default async function NuevaOrdenPage({ searchParams }: PageProps<"/logis
   // Obras y proveedores por páginas: pasadas las 1000 filas, los que quedaran fuera no se podrían elegir
   // ni saldrían sugeridos aunque hayan vendido el ítem. Con la obra (viene en la URL), sus partidas y el
   // siguiente número van en la misma ola.
-  const [obras, proveedores, { data: tiposMaterial }, data, { data: num }] = await Promise.all([
+  const [obras, proveedores, { data: tiposMaterial }, data, { data: num }, constancias] = await Promise.all([
     todas((a, b) => supabase.from("obras").select("id, nombre, empresas(nombre)").order("nombre").order("id").range(a, b)),
     todas((a, b) =>
       supabase
@@ -54,6 +55,7 @@ export default async function NuevaOrdenPage({ searchParams }: PageProps<"/logis
     supabase.from("tipos_material").select("codigo").order("orden"),
     obraId ? todas(pagina) : Promise.resolve([]),
     obraId ? supabase.rpc("siguiente_numero_oc", { p_obra_id: obraId }) : Promise.resolve({ data: null }),
+    constanciasDe(),
   ]);
 
   let partidas: VPartida[] = [];
@@ -144,6 +146,7 @@ export default async function NuevaOrdenPage({ searchParams }: PageProps<"/logis
         razon_social: p.razon_social,
         comprobante_habitual: p.comprobante_habitual,
         suspension_4ta_fecha: p.suspension_4ta_fecha,
+        constancias: constancias.get(p.id) ?? [],
         tipos: p.tipos.map((t) => t.tipo_material),
       }))}
       partidas={partidas}

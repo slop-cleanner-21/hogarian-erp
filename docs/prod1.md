@@ -17,6 +17,7 @@ código del MVP se toca lo mínimo, para que los cherry-picks entren sin conflic
 | **Tesorería** | Aprobación y pago de OC y OS (sin órdenes de pago de Contabilidad). Presupuesto de la obra enfocado en lo pagado y lo pendiente de pago. |
 | **Logística** | OC, OS, proveedores, transportistas e ítems (los crea, sin tolerancia, y los clasifica). Sin la pestaña Requerimientos ni nada de residentes. Registra la guía de remisión y crea las OS de mano de obra. Pide adicionales, que aprueba Gerencia. |
 | **Gerencia** | Obras: carga y publica presupuestos, con sus detracciones, el mínimo del SPOT y los adicionales (los agrega directo o aprueba los que pide Logística). Seguimiento (la misma vista que el del Jefe de Operaciones, con subtotales y total en S/), órdenes e **ítems** (también los crea, con su tolerancia). |
+| **Jefe de Contabilidad** | Suspensiones de 4ta por aprobar y consulta de órdenes. No paga ni crea órdenes: lo que el MVP le dejaba escribir está cerrado en la base (`fn_cierre_mvp_contabilidad`; migración `prod1_suspension_aprobacion`). No hay Asistente. |
 | **Jefe de Operaciones** | Solo el seguimiento de compras de Logística, sin nada de dinero ni contable: ni montos ni P.U. en pantalla, y la base no le da las tablas con precios, montos o datos contables (órdenes, partidas, ítems, proveedores, parámetros, adjuntos, valorizaciones). Su seguimiento sale de vistas sin montos (`v_seguimiento_partida`, `v_entregas_partida`; migración `prod1_operaciones_sin_dinero`). |
 | **Ingeniero de Operaciones** | Exactamente lo mismo que el Jefe: solo ver el seguimiento. Para la base es un Jefe (`rol_actual()` / `rol_en()` lo tratan como `JEFE_OPERACIONES`, migración `prod1_ing_operaciones`), así hereda todas sus restricciones; en `perfiles` queda su rol (`OPERACIONES`), para migrar al MVP. |
 | Admin | Todo lo anterior y **Usuarios** (`/admin`, desde su menú). |
@@ -30,8 +31,9 @@ firmar por una empresa si uno es Gerencia (mientras firme, no se le puede quitar
 tiene la app abierta en dos dispositivos, el otro toma el cambio al renovar su sesión (hasta 1 h); mientras, la base le niega
 lo del rol anterior.
 
-Contabilidad, Residente y RRHH **no entran**. Sus roles siguen en la base
-(para migrar al MVP), pero `requireSesion` los manda a `/sin-acceso` (`src/lib/prod1.ts`).
+Residente y RRHH **no entran**. Sus roles siguen en la base
+(para migrar al MVP), pero `requireSesion` los manda a `/sin-acceso` (`src/lib/prod1.ts`). De las pantallas de Contabilidad del MVP
+solo existen las que prod 1 usa (`rutaEnProd1`).
 
 ## Decisiones de flujo (propias de prod 1)
 
@@ -88,7 +90,7 @@ Contabilidad, Residente y RRHH **no entran**. Sus roles siguen en la base
 - **Link del proveedor:** mientras la orden está «Cotizando» cotiza en él; desde que se confirman los precios, el
   mismo link le muestra su orden, solo para ver (nada se sube desde ahí, tampoco el contrato firmado):
   - precios confirmados, total y estado (Confirmada, En pago, Pagada, constancia enviada);
-  - la retención de 4ta y la detracción de su comprobante;
+  - la retención de 4ta (o «Retención 4ta · por confirmar» mientras su suspensión no esté aprobada) y la detracción de su comprobante;
   - sus pagos (fecha, banco, N° de operación, monto) con el voucher;
   - en una OS, el contrato: el firmado si Logística ya lo subió; si no, el contrato para firmar (generado en el
     servidor, con el logo).
@@ -118,24 +120,35 @@ Contabilidad, Residente y RRHH **no entran**. Sus roles siguen en la base
   por la cuadrilla: sus OS quedan devueltas en esa orden y no se vuelven a pagar. Las líneas a otros porcentajes (0.855, 0.8938…)
   no se marcan: no se sabe cuánto de esa rebaja es retención.
 - **Retención de 4ta categoría** (LIR art. 71): solo en recibos por honorarios de **más de S/ 1,500**, por el %
-  del proveedor (8 % por defecto; Logística lo cambia en su ficha). La ficha dice cuándo no se cobra: en recibos de hasta
-  S/ 1,500 y en los que se paguen mientras rige la suspensión (del día siguiente a la constancia al 31/12). Así no se pone 0 %
-  por tener suspensión: con 0 % la retención no vuelve cuando la suspensión vence (pasó en 6 proveedores). Tesorería paga el neto y la retención
-  queda registrada. No se retiene si el proveedor tiene **suspensión de 4ta** vigente: Logística la marca en
-  su ficha con su fecha y la constancia (Formulario 1609) o su N° de operación, que se valida en SUNAT. Rige desde el **día
-  siguiente** al de su emisión y vale hasta el 31 de diciembre de ese año (`src/lib/retencion.ts`). Las conocidas están en
-  `suspensiones_4ta`, por RUC y solo para la base (seed `suspensiones_4ta.sql`, datos reales, fuera del repo): un proveedor nuevo
-  toma la más reciente por su RUC o por el DNI de su RUC 10. De los demás se asume que no la tienen: con un recibo de más de
-  S/ 1,500 sin suspensión del año, Nueva OS y el detalle de la orden avisan «Sin suspensión de 4ta: pídele la constancia al
-  proveedor». **La calcula la base** (`fn_retencion_4ta`, migración `prod1_impuestos_base`): al
-  registrar o corregir un comprobante rechaza cualquier otra («La retención de 4ta de este recibo es S/ …»), y en la
-  pantalla se muestra calculada, sin editar. Corregir un comprobante sin cambiar tipo, fecha ni total la deja como
+  del proveedor (8 % por defecto; Logística lo cambia en su ficha, **nunca a 0 %**: así la retención no vuelve cuando la suspensión
+  vence). La ficha dice cuándo no se cobra: en recibos de hasta S/ 1,500 y en los que se paguen mientras rige la suspensión (del día
+  siguiente a la constancia al 31/12, `src/lib/retencion.ts`). Tesorería paga el neto y la retención queda registrada. **La calcula
+  la base** (`fn_retencion_4ta`): al registrar o corregir un comprobante rechaza cualquier otra («La retención de 4ta de este recibo
+  es S/ …»), y en la pantalla se muestra calculada, sin editar. Corregir un comprobante sin cambiar tipo, fecha ni total la deja como
   estaba. **La retención se hace al pagar** (migración `prod1_retencion_al_pagar`): mientras el recibo no tenga pagos ni asiento, se
-  revisa con la fecha de hoy si la suspensión ya rige (al guardar o cambiar la suspensión del proveedor, y al abrir la orden en
-  Tesorería o en Logística: `refrescar_retencion_orden`; rige desde el día siguiente). Así, una suspensión subida después del
-  recibo le quita la retención antes de pagarlo. Un cambio de % no mueve la de un recibo ya registrado; los históricos y los
-  ya pagados no cambian. La suspensión solo se guarda con la constancia de verdad subida (`documentos/proveedores/`) o su N° de
-  operación, y sin fecha futura, también por la API.
+  revisa con la fecha de hoy (al guardar o cambiar la suspensión, y al abrir la orden en Tesorería o en Logística:
+  `refrescar_retencion_orden`). Un cambio de % no mueve la de un recibo ya registrado; los históricos y los ya pagados no cambian.
+- **Suspensión de 4ta: solo con su PDF y aprobada por Contabilidad** (migración `prod1_suspension_aprobacion`):
+  - Logística la marca en la ficha del proveedor con la fecha y el **PDF** de la constancia (Formulario 1609); una foto no vale y el
+    N° de operación es opcional. Sin el PDF: «Falta la constancia de suspensión de 4ta categoría (PDF)», también en la base (ruta
+    `proveedores/` y tipo PDF). No hay aprobación recibo por recibo.
+  - Cada constancia queda en `constancias_4ta` (`POR_APROBAR`, `APROBADA`, `RECHAZADA`, `ANULADA`); solo la escriben el disparador del
+    proveedor y `resolver_suspension_4ta`. De cada año rige la última cargada: la de 2027 no cambia los recibos de 2026. Cambiar el
+    archivo o la fecha vuelve a «Por aprobar». El PDF de una constancia no se puede borrar.
+  - **Por aprobar:** los recibos se calculan como si la tuviera (sin retención) y todo avanza hasta Tesorería, salvo el pago: la base
+    lo rechaza (disparador en `pago_aplicaciones`; la regla está en `v_recibos_en_espera_4ta`) y junto al botón dice «Suspensión de
+    4ta por aprobar». La orden de Logística lo dice con un enlace al proveedor, y otro recibo que se registre mientras tanto avanza y
+    queda igual de detenido (se advierte al registrarlo).
+  - **Aprobada:** se paga sin retención; Logística compra con ella sin otro permiso.
+  - **Rechazada** (con motivo): la orden queda lista para pagar, sin retención y detenida («Suspensión de 4ta rechazada»). Logística
+    sube otro PDF (vuelve a «Por aprobar») o desmarca la suspensión: vuelve la retención a los recibos sin pagar.
+  - **Contabilidad › Suspensiones** (`/contabilidad/suspensiones`): Por aprobar (la más antigua primero), Aprobadas, Rechazadas y
+    Todas; cada una con su PDF y los pagos que la esperan.
+  - Las conocidas por RUC (`suspensiones_4ta`, solo para la base; seed `suspensiones_4ta.sql`, datos reales, fuera del repo) ponen la
+    fecha y el N° a un proveedor nuevo, pero **no se aplican hasta que se suba su PDF**. Las que ya estaban sin PDF no se borran
+    (esos proveedores se pueden seguir editando) y dejan de aplicar. Con un recibo de más de S/ 1,500 sin suspensión aprobada, Nueva
+    OS y el detalle de la orden avisan qué falta.
+  - `comprobantes.retencion_informada` guarda la retención con la que se registró cada recibo (para avisar al proveedor si cambia).
 - **Detracción** (SPOT): solo la llevan las facturas (OC y OS) de más de S/ 700 (700 exactos no), en los ítems que marca
   Gerencia; un recibo por honorarios nunca la lleva. La base la hace cumplir: si no corresponde (otro comprobante, bajo el mínimo o sin ítems que la lleven) no
   acepta ninguna; si corresponde, no puede ser 0 (Logística puede ajustar el monto al de la factura). Al corregir el
@@ -181,7 +194,7 @@ Contabilidad, Residente y RRHH **no entran**. Sus roles siguen en la base
   pago ni las acciones: datos y estado, ítems con sus diseños, total con detracción y retención, presupuesto,
   factura con su archivo, PDF de la orden, contrato, guía de remisión, pagos con voucher, rechazos y entregas.
   Para eso Gerencia lee guías, pagos, rechazos, facturas y vouchers (antes solo Logística, Contabilidad y
-  Tesorería). El Jefe de Operaciones no entra a la consulta.
+  Tesorería). El Jefe de Contabilidad también la consulta. El Jefe de Operaciones no entra a la consulta.
 - **Sugerencias:** un botón en el encabezado de todas las pantallas (va en `TopBar`, porque varias no llevan menú de usuario), para
   todos los roles: error, mejora o preferencia de diseño, con hasta 5 capturas (también se pegan en la computadora) y, solas, la
   pantalla y el link desde donde se escribe. Al Admin le llega un aviso y las ve en Admin › Sugerencias, con un enlace a esa
@@ -297,6 +310,9 @@ Contabilidad, Residente y RRHH **no entran**. Sus roles siguen en la base
   - Gerencia: adicional pedido por Logística (a Adicionales, para aprobarlo);
   - Tesorería: **orden nueva por pagar** («Nueva OC N por pagar · obra», con el proveedor) y orden reenviada corregida
     (al pago); OS con precios distintos al presupuesto;
+  - Contabilidad: suspensión de 4ta por aprobar (a Suspensiones);
+  - suspensión de 4ta aprobada: a Tesorería (al pago, si espera una sola orden) y a Logística (al proveedor); rechazada: a
+    Logística, con el motivo;
   - Jefe e Ingeniero de Operaciones: presupuesto publicado (a su seguimiento).
 
   La campana cuenta los sin leer sin recargar (Realtime); al abrir Avisos quedan leídos. Cada aviso sale también como
@@ -356,8 +372,8 @@ Contabilidad, Residente y RRHH **no entran**. Sus roles siguen en la base
   Lima también de noche.
 - **Cuenta sin perfil:** va a «Sin acceso» (antes la app la trataba como Logística).
 - **Seguridad (auditoría del 05/11/2026, migración `prod1_seguridad`):**
-  - Para la base solo existen los roles de prod 1: `rol_actual()` / `rol_en()` tratan a Contabilidad, Residente,
-    Ing. de Operaciones y RRHH como sin perfil (no leen nada ni pasan ningún RPC). El Jefe de Operaciones no pasa
+  - Para la base solo existen los roles de prod 1: `rol_actual()` / `rol_en()` tratan a Residente y RRHH como sin perfil
+    (no leen nada ni pasan ningún RPC). Contabilidad entró después (`prod1_suspension_aprobacion`). El Jefe de Operaciones no pasa
     ninguna función que escriba y de los archivos solo ve las fotos de las entregas.
   - El token del link de cotización solo lo ve Logística (`token_cotizacion_de` en `v_ordenes` / `v_por_pagar`).
     `ordenes_compra` se lee **por columnas**: una columna nueva necesita su `grant select (…)`.
@@ -484,9 +500,13 @@ Contabilidad, Residente y RRHH **no entran**. Sus roles siguen en la base
 - **Quién firma por cada empresa:** ya se elige en Admin › Empresas (sin elegir, el gerente con la firma más
   reciente); falta que respondan si es uno por empresa. Desde el 09/11 el contrato lleva su firma pero no su nombre ni su
   DNI; los gerentes suben su firma («Mi firma») en su momento.
-- **Detracciones y retenciones de 4ta:** se registran; las paga Contabilidad, que aún no está en prod 1.
-- **Contabilidad:** dos roles iguales, como Operaciones: Jefe de Contabilidad y Asistente de Contabilidad (Ángeles y Jerson), cuando
-  ese módulo entre a prod 1.
+- **Detracciones y retenciones de 4ta:** se registran; su pago (Contabilidad) aún no está en prod 1.
+- **Subir `prod1_suspension_aprobacion`:** crear antes la cuenta del Jefe de Contabilidad (sin ella nadie aprueba y los recibos con
+  suspensión quedan sin poder pagarse). Al aplicarla dejan de aplicar las suspensiones sin PDF (al 03/12/2026, 47 de 53; las 6 con
+  PDF quedan por aprobar) y vuelve la retención a sus recibos sin pagar. La migración y el código van juntos: no subir uno sin el otro.
+- **Al traer el módulo de Contabilidad completo (rama `contabilidad`):** esta migración tiene fecha posterior a las de la rama y su
+  `rol_prod1` pisa el de la rama (no incluye al Asistente, que no habrá). Llamar `fn_cierre_mvp_contabilidad(false)`, quitar el
+  disparador `notificaciones_sin_pantalla` y ampliar las rutas de Contabilidad en `src/lib/prod1.ts` y en la navegación.
 - **Observaciones de datos:**
   - El Excel trae una OC 1000139 de Virgen del Mar que en Soluflex LO es la OC 100139 (error de tipeo); se deja como en el Excel.
     Desde el 17/11/2026 ya no mueve la numeración (ver «N° de orden»).

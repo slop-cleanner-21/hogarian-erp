@@ -478,6 +478,13 @@ export type Database = {
             foreignKeyName: "asientos_comprobante_id_fkey";
             columns: ["comprobante_id"];
             isOneToOne: false;
+            referencedRelation: "v_recibos_en_espera_4ta";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "asientos_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
             referencedRelation: "v_registro_compras";
             referencedColumns: ["comprobante_id"];
           },
@@ -717,6 +724,7 @@ export type Database = {
           periodo_anotacion: string;
           proveedor_id: number;
           retencion: number;
+          retencion_informada: number;
           serie: string;
           tipo: Database["public"]["Enums"]["tipo_comprobante"];
           total: number;
@@ -740,6 +748,7 @@ export type Database = {
           periodo_anotacion: string;
           proveedor_id: number;
           retencion?: number;
+          retencion_informada?: number;
           serie: string;
           tipo: Database["public"]["Enums"]["tipo_comprobante"];
           total: number;
@@ -762,6 +771,7 @@ export type Database = {
           periodo_anotacion?: string;
           proveedor_id?: number;
           retencion?: number;
+          retencion_informada?: number;
           serie?: string;
           tipo?: Database["public"]["Enums"]["tipo_comprobante"];
           total?: number;
@@ -838,8 +848,66 @@ export type Database = {
             foreignKeyName: "comprobantes_historial_comprobante_id_fkey";
             columns: ["comprobante_id"];
             isOneToOne: false;
+            referencedRelation: "v_recibos_en_espera_4ta";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "comprobantes_historial_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
             referencedRelation: "v_registro_compras";
             referencedColumns: ["comprobante_id"];
+          },
+        ];
+      };
+      constancias_4ta: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          estado: string;
+          fecha: string;
+          id: number;
+          motivo: string | null;
+          numero_operacion: string | null;
+          path: string;
+          proveedor_id: number;
+          resuelta_at: string | null;
+          resuelta_por: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          estado?: string;
+          fecha: string;
+          id?: never;
+          motivo?: string | null;
+          numero_operacion?: string | null;
+          path: string;
+          proveedor_id: number;
+          resuelta_at?: string | null;
+          resuelta_por?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          estado?: string;
+          fecha?: string;
+          id?: never;
+          motivo?: string | null;
+          numero_operacion?: string | null;
+          path?: string;
+          proveedor_id?: number;
+          resuelta_at?: string | null;
+          resuelta_por?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "constancias_4ta_proveedor_id_fkey";
+            columns: ["proveedor_id"];
+            isOneToOne: false;
+            referencedRelation: "proveedores";
+            referencedColumns: ["id"];
           },
         ];
       };
@@ -1669,6 +1737,13 @@ export type Database = {
             foreignKeyName: "oc_items_comprobante_id_fkey";
             columns: ["comprobante_id"];
             isOneToOne: false;
+            referencedRelation: "v_recibos_en_espera_4ta";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "oc_items_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
             referencedRelation: "v_registro_compras";
             referencedColumns: ["comprobante_id"];
           },
@@ -1772,7 +1847,8 @@ export type Database = {
       ordenes_compra: {
         Row: {
           comprobante_tipo:
-            Database["public"]["Enums"]["tipo_comprobante"] | null;
+            | Database["public"]["Enums"]["tipo_comprobante"]
+            | null;
           contrato_enviado_at: string | null;
           cotizacion_enviada_at: string | null;
           cotizacion_estado: Database["public"]["Enums"]["cotizacion_estado"];
@@ -1803,7 +1879,8 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           comprobante_tipo?:
-            Database["public"]["Enums"]["tipo_comprobante"] | null;
+            | Database["public"]["Enums"]["tipo_comprobante"]
+            | null;
           contrato_enviado_at?: string | null;
           cotizacion_enviada_at?: string | null;
           cotizacion_estado?: Database["public"]["Enums"]["cotizacion_estado"];
@@ -1833,7 +1910,8 @@ export type Database = {
         };
         Update: {
           comprobante_tipo?:
-            Database["public"]["Enums"]["tipo_comprobante"] | null;
+            | Database["public"]["Enums"]["tipo_comprobante"]
+            | null;
           contrato_enviado_at?: string | null;
           cotizacion_enviada_at?: string | null;
           cotizacion_estado?: Database["public"]["Enums"]["cotizacion_estado"];
@@ -2032,6 +2110,13 @@ export type Database = {
             columns: ["comprobante_id"];
             isOneToOne: false;
             referencedRelation: "v_expediente";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "pago_aplicaciones_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_recibos_en_espera_4ta";
             referencedColumns: ["comprobante_id"];
           },
           {
@@ -2456,7 +2541,8 @@ export type Database = {
         Row: {
           comprobante_excel: string | null;
           comprobante_habitual:
-            Database["public"]["Enums"]["tipo_comprobante"] | null;
+            | Database["public"]["Enums"]["tipo_comprobante"]
+            | null;
           id: number;
           razon_social: string;
           retencion_4ta_pct: number;
@@ -2469,7 +2555,8 @@ export type Database = {
         Insert: {
           comprobante_excel?: string | null;
           comprobante_habitual?:
-            Database["public"]["Enums"]["tipo_comprobante"] | null;
+            | Database["public"]["Enums"]["tipo_comprobante"]
+            | null;
           id?: number;
           razon_social: string;
           retencion_4ta_pct?: number;
@@ -2481,7 +2568,8 @@ export type Database = {
         Update: {
           comprobante_excel?: string | null;
           comprobante_habitual?:
-            Database["public"]["Enums"]["tipo_comprobante"] | null;
+            | Database["public"]["Enums"]["tipo_comprobante"]
+            | null;
           id?: number;
           razon_social?: string;
           retencion_4ta_pct?: number;
@@ -3265,6 +3353,31 @@ export type Database = {
           },
         ];
       };
+      v_constancias_4ta: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          estado: string;
+          fecha: string;
+          id: number;
+          motivo: string | null;
+          numero_operacion: string | null;
+          path: string;
+          proveedor_id: number;
+          resuelta_at: string | null;
+          resuelta_por: string | null;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: "constancias_4ta_proveedor_id_fkey";
+            columns: ["proveedor_id"];
+            isOneToOne: false;
+            referencedRelation: "proveedores";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       v_entregas_item: {
         Row: {
           entregado: number | null;
@@ -3427,6 +3540,13 @@ export type Database = {
             columns: ["comprobante_id"];
             isOneToOne: false;
             referencedRelation: "v_expediente";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "oc_items_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_recibos_en_espera_4ta";
             referencedColumns: ["comprobante_id"];
           },
           {
@@ -3600,6 +3720,13 @@ export type Database = {
             foreignKeyName: "oc_items_comprobante_id_fkey";
             columns: ["comprobante_id"];
             isOneToOne: false;
+            referencedRelation: "v_recibos_en_espera_4ta";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "oc_items_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
             referencedRelation: "v_registro_compras";
             referencedColumns: ["comprobante_id"];
           },
@@ -3732,6 +3859,13 @@ export type Database = {
             columns: ["comprobante_id"];
             isOneToOne: false;
             referencedRelation: "v_expediente";
+            referencedColumns: ["comprobante_id"];
+          },
+          {
+            foreignKeyName: "oc_items_comprobante_id_fkey";
+            columns: ["comprobante_id"];
+            isOneToOne: false;
+            referencedRelation: "v_recibos_en_espera_4ta";
             referencedColumns: ["comprobante_id"];
           },
           {
@@ -4091,6 +4225,52 @@ export type Database = {
           },
         ];
       };
+      v_recibos_en_espera_4ta: {
+        Row: {
+          comprobante_id: number;
+          constancia_id: number;
+          estado: string;
+          fecha_emision: string;
+          motivo: string | null;
+          numero: string;
+          numero_oc: string;
+          obra_id: number;
+          proveedor_id: number;
+          serie: string;
+          total: number;
+        };
+        ComputedFields: never;
+        Relationships: [
+          {
+            foreignKeyName: "comprobantes_proveedor_id_fkey";
+            columns: ["proveedor_id"];
+            isOneToOne: false;
+            referencedRelation: "proveedores";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "oc_items_obra_id_numero_oc_fkey";
+            columns: ["obra_id", "numero_oc"];
+            isOneToOne: false;
+            referencedRelation: "ordenes_compra";
+            referencedColumns: ["obra_id", "numero"];
+          },
+          {
+            foreignKeyName: "oc_items_obra_id_numero_oc_fkey";
+            columns: ["obra_id", "numero_oc"];
+            isOneToOne: false;
+            referencedRelation: "v_ordenes";
+            referencedColumns: ["obra_id", "numero"];
+          },
+          {
+            foreignKeyName: "oc_items_obra_id_numero_oc_fkey";
+            columns: ["obra_id", "numero_oc"];
+            isOneToOne: false;
+            referencedRelation: "v_os_retenidas";
+            referencedColumns: ["obra_id", "numero"];
+          },
+        ];
+      };
       v_registro_compras: {
         Row: {
           asiento_id: number | null;
@@ -4371,6 +4551,14 @@ export type Database = {
         };
         Returns: string;
       };
+      bloqueo_4ta_orden: {
+        Args: { p_numero: string; p_obra_id: number };
+        Returns: {
+          estado: string;
+          motivo: string;
+          proveedor_id: number;
+        }[];
+      };
       bloqueo_activar: { Args: { p_abierta: boolean }; Returns: undefined };
       bloqueo_desbloquear: { Args: { p_session: string }; Returns: undefined };
       bloqueo_estado: { Args: Record<PropertyKey, never>; Returns: string };
@@ -4502,6 +4690,7 @@ export type Database = {
         };
         Returns: number;
       };
+      es_constancia_4ta: { Args: { p_path: string }; Returns: boolean };
       es_residente: { Args: Record<PropertyKey, never>; Returns: boolean };
       exigir_rol: { Args: { p_roles: string[] }; Returns: undefined };
       faltante: {
@@ -4515,6 +4704,10 @@ export type Database = {
       };
       fijar_contrasena: {
         Args: { p_clave: string; p_conservar?: string; p_user: string };
+        Returns: undefined;
+      };
+      fn_cierre_mvp_contabilidad: {
+        Args: { p_cerrar: boolean };
         Returns: undefined;
       };
       fn_comprometido_ordenes_mo: {
@@ -4641,11 +4834,16 @@ export type Database = {
         Args: { p_numero: string; p_obra: number };
         Returns: string;
       };
+      link_retencion_por_confirmar: {
+        Args: { p_token: string };
+        Returns: boolean;
+      };
       link_vigente: {
         Args: { p_token: string };
         Returns: {
           comprobante_tipo:
-            Database["public"]["Enums"]["tipo_comprobante"] | null;
+            | Database["public"]["Enums"]["tipo_comprobante"]
+            | null;
           contrato_enviado_at: string | null;
           cotizacion_enviada_at: string | null;
           cotizacion_estado: Database["public"]["Enums"]["cotizacion_estado"];
@@ -4866,6 +5064,10 @@ export type Database = {
         Args: { p_aprobar: boolean; p_id: number; p_respuesta: string };
         Returns: undefined;
       };
+      resolver_suspension_4ta: {
+        Args: { p_aprobar: boolean; p_id: number; p_motivo?: string };
+        Returns: undefined;
+      };
       revisar_solicitud: {
         Args: { p_aprobar: boolean; p_comentario: string; p_id: number };
         Returns: undefined;
@@ -4968,12 +5170,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -4995,12 +5197,13 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -5019,12 +5222,13 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
-  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -5043,12 +5247,13 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never) = never,
+    : never = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }
@@ -5061,11 +5266,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never) = never,
+    : never = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals;
 }

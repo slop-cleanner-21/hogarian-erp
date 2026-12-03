@@ -7,6 +7,7 @@ import { z } from "zod";
 import { enviarSiLista } from "@/lib/enviar-si-lista";
 import { enviarAvisosPendientes } from "@/lib/push";
 import { hoyISO } from "@/lib/format";
+import { FALTA_PDF } from "@/lib/retencion";
 import { createClient, requireSesion } from "@/lib/supabase/server";
 
 export type Result<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
@@ -268,8 +269,12 @@ const Proveedor = z.object({
   razon_social: z.string().trim().min(2, "Ingresa la razón social").max(200),
   comprobante_habitual: z.enum(["FACTURA", "RXH", "BOLETA", "RECIBO_SIMPLE", "OTRO"]).nullable(),
   /** Retención de 4ta (recibos por honorarios de más de S/ 1,500): 8 % salvo otro caso. */
-  retencion_4ta_pct: z.number().min(0, "Retención inválida").max(99, "Retención inválida").default(8),
-  /** Suspensión de retenciones de 4ta: solo con la constancia subida (vale hasta el 31/12 de su año). */
+  retencion_4ta_pct: z
+    .number()
+    .positive("La retención de 4ta no puede ser 0 %: solo una suspensión aprobada la quita")
+    .max(99, "Retención inválida")
+    .default(8),
+  /** Suspensión de retenciones de 4ta: la base exige su PDF al registrarla o cambiarla (vale hasta el 31/12 de su año). */
   suspension_4ta_fecha: FECHA.nullable().default(null),
   suspension_4ta_path: z.string().trim().min(1).nullable().default(null),
   suspension_4ta_operacion: z.string().trim().regex(/^\d{6,12}$/, "El N° de operación son de 6 a 12 dígitos").nullable().default(null),
@@ -295,7 +300,7 @@ export async function guardarProveedor(input: z.input<typeof Proveedor>): Promis
   const supabase = await db();
   const { id, contactos, tipos, banco, cuenta_bancaria, ...row } = p.data;
   if ((row.suspension_4ta_fecha == null) !== (row.suspension_4ta_path == null && row.suspension_4ta_operacion == null))
-    return fail("Para registrar la suspensión de 4ta ingresa su fecha y su constancia o N° de operación");
+    return fail(row.suspension_4ta_fecha ? FALTA_PDF : "Para registrar la suspensión de 4ta ingresa la fecha de la constancia");
   if (row.suspension_4ta_fecha && row.suspension_4ta_fecha > hoyISO()) return fail("La fecha de la constancia no puede ser futura");
   const q = id
     ? supabase.from("proveedores").update(row).eq("id", id).select("id, suspension_4ta_fecha").single()
@@ -327,6 +332,8 @@ export async function guardarProveedor(input: z.input<typeof Proveedor>): Promis
   ]);
   if (i1.error || i2.error) return fail((i1.error ?? i2.error)!.message);
 
+  // Una constancia nueva avisa a Contabilidad.
+  after(enviarAvisosPendientes);
   revalidatePath("/logistica/proveedores");
   // La base pudo ponerle una suspensión conocida por su RUC.
   return { ok: true, data: { id: provId, suspension: data.suspension_4ta_fecha } };

@@ -54,7 +54,7 @@ import { Plegable } from "@/components/plegable";
 import Link from "next/link";
 import { ContratoOS, type DatosContrato } from "./contrato-os";
 import { pctRetenido, retenidoDe } from "@/lib/garantia";
-import { faltaSuspension, retencion4ta, suspensionVigente } from "@/lib/retencion";
+import { avisoSuspension, esperaSuspension, etiquetaRetencion, motivoSinPago, retencion4ta, type Retenido4ta } from "@/lib/retencion";
 import { ItemsOrden } from "@/components/items-orden";
 import { SelectorDiseno } from "@/components/selector-diseno";
 import type { DisenoItems } from "@/lib/diseno";
@@ -97,7 +97,8 @@ export function DetalleOrden({
   faltaGuia = false,
   manoObra = false,
   requiereGuia = false,
-  retencionProveedor = { pct: 8, suspension: null },
+  retencionProveedor = { pct: 8, constancias: [], fichaFecha: null },
+  bloqueo4ta = null,
   contrato,
   historico = false,
   retenidaEn = null,
@@ -148,8 +149,10 @@ export function DetalleOrden({
   manoObra?: boolean;
   /** OC: si requiere guía (se puede cambiar por última vez al facturar). */
   requiereGuia?: boolean;
-  /** % de retención de 4ta del proveedor y fecha de su suspensión (si tiene). */
-  retencionProveedor?: { pct: number; suspension: string | null };
+  /** % de retención de 4ta del proveedor y sus constancias de suspensión. */
+  retencionProveedor?: Retenido4ta;
+  /** La suspensión de 4ta sin aprobar que detiene el pago de esta orden. */
+  bloqueo4ta?: { estado: string; motivo: string | null; proveedor_id: number } | null;
   /** OS: datos del contrato (comprobante elegido, fechas y quien firma por la empresa). */
   contrato?: DatosContrato;
   /** Orden cargada del Excel: no exige contrato, guía ni archivos. */
@@ -285,11 +288,10 @@ export function DetalleOrden({
   const retenido = lineas.reduce((a, l) => a + l.retenido, 0);
   const total = lineas.reduce((a, l) => a + (l.parcial ?? 0), 0) - retenido;
   // Recibo de más de S/ 1,500 aún sin registrar: con la constancia a tiempo, no se le retiene.
-  const avisoSuspension =
-    !manoObra &&
-    contrato?.comprobante === "RXH" &&
-    (orden.estado === "EMITIDA" || orden.estado === "PRECIOS_CONFIRMADOS") &&
-    faltaSuspension(editable ? total : Number(orden.total), retencionProveedor.suspension, hoyISO());
+  const aviso4ta =
+    !bloqueo4ta && !manoObra && contrato?.comprobante === "RXH" && (orden.estado === "EMITIDA" || orden.estado === "PRECIOS_CONFIRMADOS")
+      ? avisoSuspension(editable ? total : Number(orden.total), retencionProveedor, hoyISO())
+      : null;
   const faltanPrecios = lineas.some((l) => l.pu == null);
   const sinAprobar = lineas.filter((l) => l.sobre && !l.aprobado).length;
   const sinComprobante = items.filter((i) => i.comprobante_id == null);
@@ -469,9 +471,25 @@ export function DetalleOrden({
           </dl>
         </section>
 
-        {avisoSuspension && (
+        {aviso4ta && (
           <section className="rounded-panel bg-warn-bg p-4">
-            <p className="font-semibold text-warn">Sin suspensión de 4ta: pídele la constancia al proveedor</p>
+            <p className="font-semibold text-warn">{aviso4ta}</p>
+          </section>
+        )}
+        {bloqueo4ta && (
+          <section
+            role="status"
+            aria-label="Suspensión de 4ta"
+            className={cn("rounded-panel p-4", bloqueo4ta.estado === "RECHAZADA" ? "bg-danger-bg text-danger" : "bg-warn-bg text-warn")}
+          >
+            <p className="font-semibold">{motivoSinPago(bloqueo4ta.estado)}</p>
+            {bloqueo4ta.motivo && <p>{bloqueo4ta.motivo}</p>}
+            <Link
+              href={`/logistica/proveedores?q=${encodeURIComponent(orden.proveedor_ruc ?? "")}`}
+              className="mt-1 flex min-h-11 items-center font-semibold underline"
+            >
+              Ver proveedor
+            </Link>
           </section>
         )}
         {rechazoAbierto && orden.estado !== "ANULADA" && (
@@ -1134,7 +1152,7 @@ function ComprobanteSheet({
   detracciones: Record<number, number>;
   detraccionMinimo: number;
   requiereGuia: boolean;
-  retencionProveedor: { pct: number; suspension: string | null };
+  retencionProveedor: Retenido4ta;
   /** OS: comprobante elegido al crearla (si llega el otro, el contrato se regenera). */
   comprobanteOS: "RXH" | "FACTURA" | null;
   /** Lo que la orden ya tiene: con la factura de todas sus líneas va sola a Tesorería. */
@@ -1166,8 +1184,8 @@ function ComprobanteSheet({
   const totalNum = total === "" ? sugerido : Number(total);
   // Retención de 4ta: RHE de más de S/ 1,500, por el % del proveedor, salvo suspensión vigente. La calcula (y la exige)
   // la base: aquí solo se muestra.
-  const suspendida = tipo === "RXH" && suspensionVigente(retencionProveedor.suspension, fechaEmision);
   const retencionNum = tipo === "RXH" ? retencion4ta(totalNum, fechaEmision, retencionProveedor) : 0;
+  const sinPago = esperaSuspension(totalNum, fechaEmision, retencionProveedor.constancias, hoyISO());
   // Detracción de una factura: total × (Σ parcial × % ÷ Σ parcial) de las líneas elegidas que la llevan.
   const elegidas = items.filter((i) => sel.has(i.id));
   const conDetraccion =
@@ -1328,9 +1346,14 @@ function ComprobanteSheet({
           </Field>
         )}
         {tipo === "RXH" && (
-          <Field label={suspendida ? `Retención 4ta · suspendida ${retencionProveedor.suspension!.slice(0, 4)}` : `Retención 4ta (${retencionProveedor.pct} %)`}>
+          <Field label={etiquetaRetencion(fechaEmision, retencionProveedor)}>
             <Input value={soles(retencionNum)} readOnly tabIndex={-1} className="num bg-ink/5 text-right text-ink-2" />
           </Field>
+        )}
+        {tipo === "RXH" && sinPago && (
+          <p role="status" className="rounded-field bg-warn-bg px-3 py-2 font-semibold text-warn">
+            {sinPago}
+          </p>
         )}
         {regenera && (
           <p className="rounded-field bg-warn-bg px-3 py-2 font-semibold text-warn">

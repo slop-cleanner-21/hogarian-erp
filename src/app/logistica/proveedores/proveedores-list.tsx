@@ -12,7 +12,7 @@ import { SearchSelect } from "@/components/ui/search-select";
 import { Sheet } from "@/components/ui/sheet";
 import { createClient } from "@/lib/supabase/client";
 import { cn, fecha, hoyISO, soles } from "@/lib/format";
-import { RETENCION_4TA_MINIMO, suspensionDelAnio } from "@/lib/retencion";
+import { ESTADO_CONSTANCIA, FALTA_PDF, RETENCION_4TA_MINIMO, suspensionDelAnio, type Constancia } from "@/lib/retencion";
 import { TIPO_COMPROBANTE_LABEL, type Proveedor, type TipoComprobante } from "@/lib/types";
 import { guardarProveedor } from "../actions";
 import { NuevoTipoSheet } from "../nuevo-tipo";
@@ -26,6 +26,8 @@ export type ProveedorFicha = Proveedor & {
   cuenta_bancaria: string | null;
   contactos: Contacto[];
   tipos: { tipo_material: string }[];
+  /** Sus constancias de suspensión, la última de cada año. */
+  constancias: Constancia[];
 };
 
 export const PROVEEDOR_VACIO: ProveedorFicha = {
@@ -42,6 +44,7 @@ export const PROVEEDOR_VACIO: ProveedorFicha = {
   cuenta_bancaria: null,
   contactos: [],
   tipos: [],
+  constancias: [],
 };
 
 export function ProveedoresList({ proveedores, tiposMaterial }: { proveedores: ProveedorFicha[]; tiposMaterial: string[] }) {
@@ -65,6 +68,7 @@ export function ProveedoresList({ proveedores, tiposMaterial }: { proveedores: P
                   {p.tipos.length > 0 && (
                     <div className="truncate text-sm text-ink-2">{p.tipos.map((t) => t.tipo_material).join(", ")}</div>
                   )}
+                  <SuspensionPendiente constancias={p.constancias} />
                 </div>
                 <div className="shrink-0 text-right text-sm">
                   {c ? (
@@ -97,6 +101,17 @@ export function ProveedoresList({ proveedores, tiposMaterial }: { proveedores: P
   );
 }
 
+/** En la lista: la suspensión de este año que aún detiene pagos. */
+function SuspensionPendiente({ constancias }: { constancias: Constancia[] }) {
+  const c = constancias.find((x) => suspensionDelAnio(x.fecha, hoyISO()) && (x.estado === "POR_APROBAR" || x.estado === "RECHAZADA"));
+  if (!c) return null;
+  return (
+    <div className={cn("truncate text-sm font-semibold", c.estado === "RECHAZADA" ? "text-danger" : "text-warn")}>
+      Suspensión {ESTADO_CONSTANCIA[c.estado].toLowerCase()}
+    </div>
+  );
+}
+
 /** Cuándo no se cobra la retención de 4ta: en recibos de hasta S/ 1,500 y en los que se pagan mientras rige la suspensión
  *  (desde el día siguiente al de la constancia hasta el 31/12). Logística ponía 0 % al proveedor con suspensión, y así la
  *  retención no volvía cuando la suspensión vencía. */
@@ -120,7 +135,15 @@ export function ProveedorSheet({
   proveedor: ProveedorFicha;
   tiposMaterial: string[];
   onClose: () => void;
-  onGuardado?: (p: { id: number; ruc_o_cod: string; razon_social: string; comprobante_habitual: TipoComprobante | null; suspension_4ta_fecha: string | null; tipos: string[] }) => void;
+  onGuardado?: (p: {
+    id: number;
+    ruc_o_cod: string;
+    razon_social: string;
+    comprobante_habitual: TipoComprobante | null;
+    suspension_4ta_fecha: string | null;
+    constancias: Constancia[];
+    tipos: string[];
+  }) => void;
 }) {
   const router = useRouter();
   const [p, setP] = useState(proveedor);
@@ -134,6 +157,19 @@ export function ProveedorSheet({
   const [suspension, setSuspension] = useState(!!proveedor.suspension_4ta_fecha);
   const [constancia, setConstancia] = useState<File | null>(null);
   const [retencionPct, setRetencionPct] = useState(String(proveedor.retencion_4ta_pct ?? 8));
+  // Solo vale con su PDF. Las que ya estaban sin él se pueden seguir editando mientras no se toque la suspensión.
+  const conPdf = !!constancia || !!p.suspension_4ta_path?.toLowerCase().endsWith(".pdf");
+  const cambiada =
+    suspension &&
+    (!!constancia ||
+      !proveedor.suspension_4ta_fecha ||
+      p.suspension_4ta_fecha !== proveedor.suspension_4ta_fecha ||
+      (p.suspension_4ta_operacion?.trim() || null) !== proveedor.suspension_4ta_operacion);
+  // La constancia ya guardada, con lo que decidió Contabilidad (si no se cambió su archivo ni su fecha).
+  const guardada =
+    suspension && !constancia
+      ? (proveedor.constancias.find((c) => c.fecha === p.suspension_4ta_fecha && c.path === p.suspension_4ta_path && c.estado !== "ANULADA") ?? null)
+      : null;
   // Recibo por honorarios: personas naturales (DNI o RUC 10) o quien lo emite habitualmente.
   const conHonorarios = p.comprobante_habitual === "RXH" || /^(10\d{9}|\d{8})$/.test(p.ruc_o_cod.trim());
   const set = (patch: Partial<ProveedorFicha>) => {
@@ -148,14 +184,13 @@ export function ProveedorSheet({
   const guardar = () =>
     startTransition(async () => {
       setError(null);
-      if (suspension && !constancia && !p.suspension_4ta_path && !p.suspension_4ta_operacion?.trim()) return setError("Sube la constancia o ingresa su N° de operación");
+      if (cambiada && !conPdf) return setError(FALTA_PDF);
       if (suspension && !p.suspension_4ta_fecha) return setError("Ingresa la fecha de la constancia");
       const supabase = createClient();
       let path = suspension ? p.suspension_4ta_path : null;
       if (suspension && constancia) {
-        const ext = constancia.name.split(".").pop()?.toLowerCase() ?? "pdf";
-        path = `proveedores/${p.ruc_o_cod.trim()}/suspension-4ta-${Date.now()}.${ext}`;
-        const { error: up } = await supabase.storage.from("documentos").upload(path, constancia);
+        path = `proveedores/${p.ruc_o_cod.trim()}/suspension-4ta-${Date.now()}.pdf`;
+        const { error: up } = await supabase.storage.from("documentos").upload(path, constancia, { contentType: "application/pdf" });
         if (up) return setError(up.message);
       }
       const res = await guardarProveedor({
@@ -179,6 +214,12 @@ export function ProveedorSheet({
       onGuardado?.({
         id: res.data.id,
         suspension_4ta_fecha: res.data.suspension,
+        constancias:
+          constancia && path && res.data.suspension
+            ? [{ fecha: res.data.suspension, path, estado: "POR_APROBAR", motivo: null }]
+            : suspension
+              ? proveedor.constancias
+              : [],
         ruc_o_cod: p.ruc_o_cod.trim(),
         razon_social: p.razon_social.trim(),
         comprobante_habitual: p.comprobante_habitual,
@@ -319,7 +360,7 @@ export function ProveedorSheet({
                 }}
               />
             </Field>
-            <p className="text-[15px] text-ink-2">{cuandoNoSeRetiene(suspension ? p.suspension_4ta_fecha : null)}</p>
+            <p className="text-[15px] text-ink-2">{cuandoNoSeRetiene(suspension && conPdf && guardada?.estado !== "RECHAZADA" ? p.suspension_4ta_fecha : null)}</p>
             <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
               <span>Suspensión de 4ta categoría</span>
               <input
@@ -342,12 +383,35 @@ export function ProveedorSheet({
                     onChange={(e) => set({ suspension_4ta_fecha: e.target.value || null })}
                   />
                 </Field>
-                {p.suspension_4ta_fecha && (
-                  <p className={cn("num text-[15px]", suspensionDelAnio(p.suspension_4ta_fecha, hoyISO()) ? "text-ok" : "font-semibold text-danger")}>
-                    {suspensionDelAnio(p.suspension_4ta_fecha, hoyISO()) ? "Vigente hasta" : "Vencida"} el 31/12/{p.suspension_4ta_fecha.slice(0, 4)}
+                {!conPdf && (
+                  <p role="status" className="text-[15px] font-semibold text-danger">
+                    {FALTA_PDF}
                   </p>
                 )}
-                <Field label="N° de operación">
+                {guardada && (
+                  <p
+                    role="status"
+                    className={cn(
+                      "text-[15px] font-semibold",
+                      guardada.estado === "APROBADA" ? "text-ok" : guardada.estado === "RECHAZADA" ? "text-danger" : "text-warn",
+                    )}
+                  >
+                    {ESTADO_CONSTANCIA[guardada.estado]}
+                    {guardada.motivo ? `: ${guardada.motivo}` : ""}
+                  </p>
+                )}
+                {conPdf && p.suspension_4ta_fecha && (
+                  <p
+                    className={cn(
+                      "num text-[15px]",
+                      !suspensionDelAnio(p.suspension_4ta_fecha, hoyISO()) ? "font-semibold text-danger" : guardada?.estado === "APROBADA" ? "text-ok" : "text-ink-2",
+                    )}
+                  >
+                    {!suspensionDelAnio(p.suspension_4ta_fecha, hoyISO()) ? "Vencida" : guardada?.estado === "APROBADA" ? "Vigente hasta" : "Vale hasta"} el 31/12/
+                    {p.suspension_4ta_fecha.slice(0, 4)}
+                  </p>
+                )}
+                <Field label="N° de operación (opcional)">
                   <Input
                     value={p.suspension_4ta_operacion ?? ""}
                     inputMode="numeric"
@@ -360,6 +424,7 @@ export function ProveedorSheet({
                   actual={!constancia ? p.suspension_4ta_path : null}
                   elegido={constancia}
                   onElegir={(f) => {
+                    if (f && f.type !== "application/pdf") return setError(FALTA_PDF);
                     setError(null);
                     setConstancia(f);
                   }}
@@ -393,7 +458,7 @@ function ArchivoConstancia({ actual, elegido, onElegir }: { actual: string | nul
   };
   return (
     <div className="flex flex-col gap-2">
-      <input ref={ref} type="file" hidden accept="application/pdf,image/*" onChange={(e) => onElegir(e.target.files?.[0] ?? null)} />
+      <input ref={ref} type="file" hidden accept="application/pdf" onChange={(e) => onElegir(e.target.files?.[0] ?? null)} />
       {actual && (
         <button type="button" onClick={abrir} className="flex min-h-12 items-center gap-2 rounded-field border border-line px-3 text-left text-primary active:bg-ink/8">
           <FileText size={18} className="shrink-0" />
@@ -406,7 +471,7 @@ function ArchivoConstancia({ actual, elegido, onElegir }: { actual: string | nul
         className={cn(inputClass, "flex items-center gap-2 text-left", elegido ? "text-ink" : "text-ink-3")}
       >
         {elegido ? <Check size={18} className="shrink-0 text-ok" /> : <Paperclip size={18} className="shrink-0" />}
-        <span className="truncate">{elegido ? elegido.name : actual ? "Cambiar constancia" : "Subir constancia"}</span>
+        <span className="truncate">{elegido ? elegido.name : actual ? "Cambiar constancia" : "Subir constancia (PDF)"}</span>
       </button>
     </div>
   );

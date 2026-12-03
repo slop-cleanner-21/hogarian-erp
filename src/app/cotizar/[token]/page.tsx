@@ -30,5 +30,7 @@ export default async function CotizarPage({ params }: PageProps<"/cotizar/[token
       </main>
     );
   }
-  return <Cotizacion token={token} data={respuesta} />;
+  // Su retención de 4ta, mientras Contabilidad no apruebe la suspensión.
+  const { data: porConfirmar } = await supabase.rpc("link_retencion_por_confirmar", { p_token: token });
+  return <Cotizacion token={token} data={{ ...respuesta, retencion_por_confirmar: porConfirmar === true }} />;
 }

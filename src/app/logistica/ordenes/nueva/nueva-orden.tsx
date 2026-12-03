@@ -15,13 +15,13 @@ import { cn, fecha, hoyISO, matches, qty, soles, solesPu } from "@/lib/format";
 import { PROVEEDOR_VACIO, ProveedorSheet } from "../../proveedores/proveedores-list";
 import { borrarBorrador, claveBorrador, guardarBorrador, leerBorrador, type BorradorCuenta } from "@/lib/borrador-orden";
 import { ETIQUETA_GARANTIA, GARANTIA_DEFECTO, categoriaGarantia, pctValido, retenidoDe, type CategoriaGarantia, type Garantia } from "@/lib/garantia";
-import { faltaSuspension } from "@/lib/retencion";
+import { avisoSuspension, type Constancia } from "@/lib/retencion";
 import type { Proveedor, TipoOrden, VPartida } from "@/lib/types";
 import { crearOrden, guardarBorradorOrden } from "../../actions";
 import { Faltan } from "@/components/ui/faltan";
 
 type ObraOpt = { id: number; nombre: string; empresa: string };
-type ProveedorOpt = Pick<Proveedor, "id" | "ruc_o_cod" | "razon_social" | "comprobante_habitual" | "suspension_4ta_fecha"> & { tipos: string[] };
+type ProveedorOpt = Pick<Proveedor, "id" | "ruc_o_cod" | "razon_social" | "comprobante_habitual" | "suspension_4ta_fecha"> & { constancias: Constancia[]; tipos: string[] };
 /** Venta previa: [item_id, proveedor_id, fecha de la última orden, su P.U.]. */
 export type Venta = [number, number, string, number | null];
 
@@ -300,7 +300,10 @@ export function NuevaOrden({
 
   const proveedor = proveedores.find((p) => String(p.id) === proveedorId);
   const bruto = seleccionadas.reduce((a, p) => a + Number(sel.get(p.id)) * Number(p.pu ?? 0), 0);
-  const avisoSuspension = tipo === "OS" && comprobante === "RXH" && !!proveedor && faltaSuspension(bruto - retenido, proveedor.suspension_4ta_fecha, hoyISO());
+  const aviso4ta =
+    tipo === "OS" && comprobante === "RXH" && proveedor
+      ? avisoSuspension(bruto - retenido, { constancias: proveedor.constancias, fichaFecha: proveedor.suspension_4ta_fecha }, hoyISO())
+      : null;
 
   // Primero quienes ya vendieron estos ítems (más ítems y más reciente), luego quienes venden ese
   // tipo de material y después el resto. La marca lo muestra también al buscar.
@@ -403,7 +406,7 @@ export function NuevaOrden({
                 />
               </Field>
               {inicioInvalido && <p className="text-danger sm:col-span-2">La fecha de inicio no puede ser posterior a la de fin ({fecha(hoyISO())})</p>}
-              {avisoSuspension && <p role="status" className="font-semibold text-warn sm:col-span-2">Sin suspensión de 4ta: pídele la constancia al proveedor</p>}
+              {aviso4ta && <p role="status" className="font-semibold text-warn sm:col-span-2">{aviso4ta}</p>}
             </div>
           )}
 

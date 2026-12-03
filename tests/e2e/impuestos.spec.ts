@@ -270,54 +270,54 @@ test.describe("@impuestos retención de 4ta, detracción y comprobante de OS en 
     }
   });
 
-  test("suspensión de 4ta del proveedor: solo con la constancia subida y sin fecha futura (también por la API)", () => {
+  test("suspensión de 4ta del proveedor: solo con el PDF de la constancia subido y sin fecha futura (también por la API)", () => {
     const o = ordenPorFacturar("OC");
     test.skip(!o, "sin OC por facturar");
-    const actualizar = (path: string, fecha: string) =>
-      `update proveedores set suspension_4ta_fecha = ${fecha}, suspension_4ta_path = '${path}', suspension_4ta_operacion = null where id = ${o!.proveedor} returning id`;
+    const actualizar = (path: string | null, fecha: string) =>
+      `update proveedores set suspension_4ta_fecha = ${fecha}, suspension_4ta_path = ${path ? `'${path}'` : "null"}, suspension_4ta_operacion = '12345678' where id = ${o!.proveedor} returning id`;
     const leer = `select suspension_4ta_fecha from proveedores where id = ${o!.proveedor} and %s is not null`;
     const r = probar(
       [
+        { sql: [actualizar(null, "current_date")], leer },
         { sql: [actualizar("proveedores/e2e/no-existe.pdf", "current_date")], leer },
         { sql: [actualizar("guias/e2e/constancia.pdf", "current_date")], leer },
+        { sql: [actualizar("proveedores/e2e/constancia.jpg", "current_date")], leer },
         { sql: [actualizar("proveedores/e2e/constancia.pdf", "current_date + 1")], leer },
         { sql: [actualizar("proveedores/e2e/constancia.pdf", "current_date")], leer },
       ],
-      `insert into storage.objects (bucket_id, name) values ('documentos', 'proveedores/e2e/constancia.pdf'), ('documentos', 'guias/e2e/constancia.pdf');`,
+      `insert into storage.objects (bucket_id, name, metadata) values
+         ('documentos', 'proveedores/e2e/constancia.pdf', '{"mimetype":"application/pdf"}'),
+         ('documentos', 'guias/e2e/constancia.pdf', '{"mimetype":"application/pdf"}'),
+         ('documentos', 'proveedores/e2e/constancia.jpg', '{"mimetype":"image/jpeg"}');
+       update proveedores set suspension_4ta_path = null, suspension_4ta_fecha = null, suspension_4ta_operacion = null where id = ${o!.proveedor};`,
     );
-    expect(r[0], "sin el archivo").toEqual(["error", "Sube la constancia de suspensión de 4ta"]);
-    expect(r[1], "fuera de la carpeta de proveedores").toEqual(["error", "Sube la constancia de suspensión de 4ta"]);
-    expect(r[2]).toEqual(["error", "La fecha de la constancia no puede ser futura"]);
-    expect(r[3][0]).toBe("ok");
-    expect(r[3][1]).toBe(sql1("select current_date"));
+    const falta = ["error", "Falta la constancia de suspensión de 4ta categoría (PDF)"];
+    expect(r[0], "con el N° de operación, sin archivo").toEqual(falta);
+    expect(r[1], "sin subirlo").toEqual(falta);
+    expect(r[2], "fuera de la carpeta de proveedores").toEqual(falta);
+    expect(r[3], "una imagen no vale").toEqual(falta);
+    expect(r[4]).toEqual(["error", "La fecha de la constancia no puede ser futura"]);
+    expect(r[5][0]).toBe("ok");
+    expect(r[5][1]).toBe(sql1("select current_date"));
   });
 
-  test("suspensión de 4ta: basta el N° de operación, y un proveedor nuevo toma la que se conoce por su RUC o DNI", () => {
+  test("un proveedor nuevo toma la suspensión que se conoce por su RUC o DNI (queda sin PDF: aún no se aplica)", () => {
     const o = ordenPorFacturar("OC");
     test.skip(!o, "sin OC por facturar");
-    const conOperacion = (op: string) =>
-      `update proveedores set suspension_4ta_fecha = current_date, suspension_4ta_path = null, suspension_4ta_operacion = ${op} where id = ${o!.proveedor} returning id`;
-    const leer = `select suspension_4ta_operacion from proveedores where id = ${o!.proveedor} and %s is not null`;
     const nuevo = (cod: string) => `insert into proveedores (ruc_o_cod, razon_social) values ('${cod}', 'E2E SUSPENSION') returning id`;
-    const leerNuevo = `select suspension_4ta_fecha || '|' || suspension_4ta_operacion from proveedores where id = %s`;
+    const leerNuevo = `select suspension_4ta_fecha || '|' || suspension_4ta_operacion || '|' ||
+      (select count(*) from constancias_4ta k where k.proveedor_id = p.id) || '|' || fn_retencion_4ta(p.id, 'RXH', date '2026-12-01', 2000) from proveedores p where id = %s`;
     const r = probar(
       [
-        { sql: [conOperacion("'12345678'")], leer },
-        { sql: [conOperacion("'12'")], leer },
-        { sql: [conOperacion("null")], leer },
         { sql: [nuevo("10999999991")], leer: leerNuevo },
         { sql: [nuevo("99999999")], leer: leerNuevo },
         { sql: [nuevo("10999999992")], leer: `select coalesce(suspension_4ta_fecha::text, 'sin') from proveedores where id = %s` },
       ],
-      `insert into suspensiones_4ta (ruc, fecha, numero_operacion) values ('10999999991', '2026-01-05', '11111111'), ('10999999991', '2026-02-05', '22222222');
-       update proveedores set suspension_4ta_path = null, suspension_4ta_fecha = null, suspension_4ta_operacion = null where id = ${o!.proveedor};`,
+      `insert into suspensiones_4ta (ruc, fecha, numero_operacion) values ('10999999991', '2026-01-05', '11111111'), ('10999999991', '2026-02-05', '22222222');`,
     );
-    expect(r[0], "con el N° de operación, sin archivo").toEqual(["ok", "12345678"]);
-    expect(r[1][0], "solo dígitos, de 6 a 12").toBe("error");
-    expect(r[2], "sin constancia ni N°").toEqual(["error", "Sube la constancia de suspensión de 4ta o ingresa su N° de operación"]);
-    expect(r[3], "por RUC, la más reciente").toEqual(["ok", "2026-02-05", "22222222"]);
-    expect(r[4], "por el DNI del RUC 10").toEqual(["ok", "2026-02-05", "22222222"]);
-    expect(r[5], "de los demás se asume que no la tiene").toEqual(["ok", "sin"]);
+    expect(r[0], "por RUC, la más reciente; sin constancia, con retención").toEqual(["ok", "2026-02-05", "22222222", "0", "160.00"]);
+    expect(r[1], "por el DNI del RUC 10").toEqual(["ok", "2026-02-05", "22222222", "0", "160.00"]);
+    expect(r[2], "de los demás se asume que no la tiene").toEqual(["ok", "sin"]);
   });
 
   test("pantalla: al corregir un comprobante la retención se muestra calculada y se guarda la que corresponde", async ({ abrir }) => {
@@ -375,14 +375,15 @@ test.describe("@impuestos la retención de 4ta se hace al pagar", () => {
     const pagado = sql1(`select c.id from comprobantes c where c.tipo = 'RXH' and c.retencion > 0 and c.proveedor_id = ${prov}
                            and exists (select 1 from pago_aplicaciones a where a.comprobante_id = c.id) limit 1`);
     const leer = (cid: string) => `(select retencion from comprobantes where id = ${cid})`;
-    // Como Logística sube la suspensión (con su N° de operación), de ayer: hoy ya rige.
+    // Como Logística sube la constancia, de ayer: hoy ya rige (también por aprobar).
     const r = sqlScript(`begin;
       select set_config('app.skip_audit', 'on', true) is null;
+      update proveedores set suspension_4ta_fecha = null, suspension_4ta_path = null, suspension_4ta_operacion = null where id = ${prov};
       select ${leer(id)}${pagado ? ` || '|' || ${leer(pagado)}` : ""};
-      update proveedores set suspension_4ta_fecha = (now() at time zone 'America/Lima')::date - 1, suspension_4ta_path = null,
-                             suspension_4ta_operacion = '123456' where id = ${prov};
+      update proveedores set suspension_4ta_fecha = (now() at time zone 'America/Lima')::date - 1, suspension_4ta_path = 'proveedores/e2e/constancia.pdf',
+                             suspension_4ta_operacion = null where id = ${prov};
       select ${leer(id)}${pagado ? ` || '|' || ${leer(pagado)}` : ""};
-      update proveedores set suspension_4ta_fecha = null, suspension_4ta_operacion = null where id = ${prov};
+      update proveedores set suspension_4ta_fecha = null, suspension_4ta_path = null where id = ${prov};
       select ${leer(id)};
       rollback;`);
     const [antes, con, sin] = r.slice(-3);
