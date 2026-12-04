@@ -552,19 +552,17 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   reciente); falta que respondan si es uno por empresa. Desde el 09/11 el contrato lleva su firma pero no su nombre ni su
   DNI; los gerentes suben su firma («Mi firma») en su momento.
 - **Detracciones y retenciones de 4ta:** se registran; su pago (Contabilidad) aún no está en prod 1.
-- **Subir `prod1_suspension_aprobacion`:** crear antes la cuenta del Jefe de Contabilidad (sin ella nadie aprueba y los recibos con
-  suspensión quedan sin poder pagarse). Al aplicarla dejan de aplicar las suspensiones sin PDF (al 03/12/2026, 47 de 53; las 6 con
-  PDF quedan por aprobar) y vuelve la retención a sus recibos sin pagar. La migración y el código van juntos: no subir uno sin el otro.
-  Con ella va `prod1_retenciones_aviso`: los recibos que recuperen su retención quedan por avisar al proveedor antes de pagarse.
-- **Subir `prod1_valorizacion` y `prod1_items_detraccion`:** las cuatro migraciones desde `prod1_suspension_aprobacion` van juntas con
-  el código (sin `prod1_valorizacion`, por ejemplo, fallan las listas de OS de Logística y de Tesorería). Sin la cuenta del Jefe de
-  Contabilidad, los pedidos de ítems nuevos solo los puede aprobar el Admin.
-  - Las marcas de detracción por obra pasan al ítem, sin código: Contabilidad los completa. El resto del catálogo queda «Sin
-    definir» y no lleva detracción hasta que lo defina.
-  - Efecto sobre las facturas (revisado en solo lectura el 03/12/2026; **volver a revisar antes de aplicar**): los dos ítems marcados
-    (ARENA GRUESA y GRAVILLA, 10 %) pasan a valer en todas las obras. De 3 facturas no históricas ya pagadas, 2 quedarían en «Por
-    revisar» y 1 no cambia; las 29 históricas pagadas no cambian; ninguna se anula ni sale de Tesorería. Hay 1 orden abierta (en
-    cotización) que junta uno de esos ítems con otros: se factura por separado.
+- **Subido el 04/12/2026** (`prod1_suspension_aprobacion`, `prod1_retenciones_aviso`, `prod1_valorizacion` y
+  `prod1_items_detraccion`, con su código y la cuenta del Jefe de Contabilidad). Se ensayó antes sobre una copia de producción; al
+  aplicarlas ninguna factura se anuló ni salió ninguna orden de Tesorería, y un recibo sin pagar recuperó su retención (queda por
+  avisar al proveedor). Pendiente de las personas:
+  - Contabilidad: activar su cuenta con el link; aprobar las 6 suspensiones con PDF; completar el código de ARENA GRUESA y GRAVILLA
+    (quedaron con 10 % en todas las obras); definir la detracción del resto del catálogo («Sin definir», sin detracción); revisar las
+    2 facturas ya pagadas de «Por revisar».
+  - Logística: avisar la retención que volvió; las 47 suspensiones sin PDF ya no aplican hasta que se suba; la OC en cotización que
+    junta ARENA GRUESA o GRAVILLA con otros ítems se factura por separado.
+  - Por confirmar: si el Admin también aprueba suspensiones e ítems (hoy puede) y si la cuenta contable (clase 9) es obligatoria al
+    aprobar un ítem (hoy lo es).
 - **Al traer el módulo de Contabilidad completo (rama `contabilidad`):** esta migración tiene fecha posterior a las de la rama y su
   `rol_prod1` pisa el de la rama (no incluye al Asistente, que no habrá). Llamar `fn_cierre_mvp_contabilidad(false)`, quitar el
   disparador `notificaciones_sin_pantalla` y ampliar las rutas de Contabilidad en `src/lib/prod1.ts` y en la navegación. Los nombres de
