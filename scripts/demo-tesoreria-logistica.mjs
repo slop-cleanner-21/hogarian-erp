@@ -9,7 +9,7 @@
 // Sin pagos parciales en ninguna de las dos: prod 1 los bloquea (Tesorería paga siempre la orden completa).
 //
 // Como scripts/simular-obra.mjs, inicia sesión con cada rol y llama a las mismas funciones que la app:
-// Gerencia arma y publica el presupuesto y marca las detracciones; Logística crea las órdenes, envía
+// Gerencia arma y publica el presupuesto (la detracción va en el ítem, como la define Contabilidad); Logística crea las órdenes, envía
 // el link, confirma precios, registra comprobantes, sube el contrato, pide la guía, envía a Tesorería,
 // envía la constancia, registra entregas y anula; el proveedor cotiza por el link (anónimo);
 // Contabilidad emite la guía; Tesorería paga (con voucher) o rechaza. Los proveedores son ficticios

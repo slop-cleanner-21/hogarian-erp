@@ -243,6 +243,52 @@ test.describe("@detraccion @items los ítems nuevos se piden a Contabilidad", ()
   });
 });
 
+test.describe("@detraccion al registrar la factura", () => {
+  test("la factura con ítems que llevan detracción la propone calculada, al sol", async ({ abrir }) => {
+    // Su propia orden (S/ 2,000) con un ítem al 10 %.
+    const o = armarOrden([{ codigo: "025", pct: 10 }]);
+    try {
+      const page = await abrir("logistica", `/logistica/ordenes/${o.obra}/${o.numero}?tipo=OC`);
+      await page.getByRole("button", { name: "Registrar comprobante" }).click();
+      const hoja = page.locator("dialog[open]").last();
+      const detraccion = hoja.getByLabel("Detracción", { exact: true });
+      await expect(detraccion).toHaveAttribute("placeholder", "200.00");
+      await hoja.getByLabel("Total").fill("1275");
+      await expect(detraccion).toHaveAttribute("placeholder", "128.00");
+      // Con un total que no supera el mínimo, la factura no lleva detracción.
+      await hoja.getByLabel("Total").fill("1");
+      await expect(detraccion).toHaveCount(0);
+    } finally {
+      o.borrar();
+    }
+  });
+});
+
+test.describe("@detraccion quién lee", () => {
+  test("las alertas, solo Contabilidad; las revisiones y los pedidos, ni Operaciones", () => {
+    const pagada = armarOrden([null]);
+    const pendiente = armarOrden([null]);
+    try {
+      pagada.facturar();
+      pagada.pagar();
+      pendiente.facturar();
+      hacer("CONTABILIDAD", `select definir_detraccion(array[${[...pagada.items, ...pendiente.items].join(",")}]::bigint[], true, '020', 12)`);
+      hacer("LOGISTICA", `select pedir_item('E2E DET ${pendiente.n} PEDIDO', 'UND', 'MATERIAL', 0)`);
+      const lee = (rol: string, tabla: string) => Number(como(rol, `select count(*) from ${tabla}`).at(-1)?.[0]);
+      for (const [tabla, quienes] of [
+        ["detraccion_alertas", ["CONTABILIDAD"]],
+        ["detraccion_revisiones", ["CONTABILIDAD", "LOGISTICA", "TESORERIA", "GERENCIA"]],
+        ["item_solicitudes", ["CONTABILIDAD", "LOGISTICA", "GERENCIA"]],
+      ] as const)
+        for (const rol of ["CONTABILIDAD", "LOGISTICA", "TESORERIA", "GERENCIA", "JEFE_OPERACIONES", "OPERACIONES"])
+          expect(lee(rol, tabla) > 0, `${rol} en ${tabla}`).toBe((quienes as readonly string[]).includes(rol));
+    } finally {
+      pagada.borrar();
+      pendiente.borrar();
+    }
+  });
+});
+
 test.describe("@detraccion lo que ya no está", () => {
   test("Gerencia ya no marca detracciones por obra; conserva el mínimo", async ({ abrir }) => {
     const obra = sql1("select id from obras where estado <> 'CERRADA' and presupuesto_estado = 'PUBLICADO' and id > 0 order by id desc limit 1");

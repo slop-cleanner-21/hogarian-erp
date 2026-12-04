@@ -1,6 +1,5 @@
 import { expect, test } from "./fixtures";
 import { sql, sql1, sqlScript, uidDe, uidSql } from "./lib";
-import { armarOrden } from "./lib-detraccion";
 
 // Detracciones (las define Contabilidad en el ítem, Logística las ve al facturar, Tesorería paga el neto), rechazo con
 // factura nueva e historial de rechazos, y el pago visible en las etapas siguientes de la orden.
@@ -21,27 +20,6 @@ test.describe("@pagos @gerencia mínimo de la detracción", () => {
       await revisarPantalla(page);
     } finally {
       sql(`update parametros set detraccion_minimo = ${antes}`);
-    }
-  });
-});
-
-test.describe("@pagos @logistica detracción al registrar la factura", () => {
-  test("la factura con ítems que llevan detracción la propone calculada, al sol", async ({ abrir }, info) => {
-    // Su propia orden (S/ 2,000) con un ítem al 10 %; un código por tamaño, porque corren a la vez.
-    const o = armarOrden([{ codigo: info.project.name === "m360" ? "025" : "024", pct: 10 }]);
-    try {
-      const page = await abrir("logistica", `/logistica/ordenes/${o.obra}/${o.numero}?tipo=OC`);
-      await page.getByRole("button", { name: "Registrar comprobante" }).click();
-      const hoja = page.locator("dialog[open]").last();
-      await expect(hoja.getByLabel("Detracción", { exact: true })).toHaveAttribute("placeholder", dinero(200));
-      await hoja.getByLabel("Total").fill("1275");
-      await expect(hoja.getByLabel("Detracción", { exact: true })).toHaveAttribute("placeholder", dinero(128));
-      // Con un total que no supera el mínimo, la factura no lleva detracción (S/ 1: bajo cualquier mínimo,
-      // aunque otra prueba lo esté cambiando en paralelo).
-      await hoja.getByLabel("Total").fill("1");
-      await expect(hoja.getByLabel("Detracción", { exact: true })).toHaveCount(0);
-    } finally {
-      o.borrar();
     }
   });
 });
