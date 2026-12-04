@@ -2,10 +2,10 @@ import fs from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { borrarArchivos, ROLES, sesionApi, sql, sql1, sqlScript, uidDe } from "./lib";
-import { al_azar, como, escRe, lima, ordenPorPagar } from "./lib-4ta";
+import { al_azar, como, escRe, lima, llenarPago, ordenPorPagar } from "./lib-4ta";
 
 // Suspensión de 4ta (migración prod1_suspension_aprobacion): solo con el PDF de la constancia y aprobada por Contabilidad.
-// Por aprobar o rechazada, el recibo va sin retención y la base no deja pagarlo; quitada, vuelve la retención.
+// Por aprobar o rechazada, el recibo va sin retención y Tesorería lo ve antes de pagar (no impide el pago); quitada, vuelve.
 
 const PDF = { name: "constancia.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF") };
 const IMAGEN = { name: "constancia.png", mimeType: "image/png", buffer: fs.readFileSync("tests/e2e/archivos/ariant.png") };
@@ -84,7 +84,7 @@ test.describe("@suspension @contabilidad suspensión de 4ta con aprobación de C
     expect(() => como("CONTABILIDAD", "select pagar_documento(1, '1', null, current_date, 'BCP', '1', 1, 'x', 'x')")).toThrow(/No tienes permiso/);
   });
 
-  test("de punta a punta: se sube el PDF, el pago espera, se rechaza, se corrige, se aprueba y se puede quitar", async ({ abrir, revisarPantalla }) => {
+  test("de punta a punta: se sube el PDF, el pago avisa, se rechaza, se corrige, se aprueba y se puede quitar", async ({ abrir, revisarPantalla }) => {
     test.setTimeout(120_000);
     test.skip(lima(-1).slice(0, 4) !== lima().slice(0, 4), "el 1 de enero no hay una fecha de ayer del mismo año");
     const o = ordenPorPagar();
@@ -105,12 +105,15 @@ test.describe("@suspension @contabilidad suspensión de 4ta con aprobación de C
       expect(o.retencion()).toEqual(["0.00", "160.00"]);
       await expect(log.locator("main")).toContainText("Suspensión por aprobar");
 
-      // Tesorería la ve, pero no la puede pagar (ni por la base).
+      // Tesorería la puede pagar, con el aviso a la vista y repetido al confirmar.
       const tes = await abrir("tesoreria", `/tesoreria/pago/${o.obra}/${o.numero}`);
-      await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveText("Suspensión de 4ta por aprobar");
-      await expect(tes.getByRole("button", { name: "Aprobar pago" })).toBeDisabled();
+      await expect(tes.getByRole("status", { name: "Aviso del pago" })).toHaveText("Suspensión de 4ta por aprobar");
       await revisarPantalla(tes);
-      expect(() => o.pagar()).toThrow(/está por aprobar/);
+      const confirmar = await llenarPago(tes);
+      await expect(confirmar).toContainText("Contabilidad aún no la aprueba");
+      await revisarPantalla(tes);
+      await confirmar.getByRole("button", { name: "No", exact: true }).click();
+      expect(o.pagar()).toEqual(["t"]);
 
       // En el link del proveedor, por confirmar.
       const token = sql1(`select token_cotizacion from ordenes_compra where obra_id = ${o.obra}`);
@@ -122,7 +125,7 @@ test.describe("@suspension @contabilidad suspensión de 4ta con aprobación de C
       const tarjeta = con.locator("main li").filter({ has: con.getByRole("heading", { name: o.razon }) }).first();
       await expect(tarjeta).toContainText("Por aprobar");
       await expect(tarjeta.getByRole("link", { name: "Ver constancia (PDF)" })).toBeVisible();
-      await expect(tarjeta.getByRole("region", { name: "Pagos que esperan" })).toContainText(`OS ${o.numero}`);
+      await expect(tarjeta.getByRole("region", { name: "Pagos pendientes" })).toContainText(`OS ${o.numero}`);
       await revisarPantalla(con);
       await tarjeta.getByRole("button", { name: "Rechazar" }).click();
       const rechazo = con.getByRole("dialog", { name: "¿Rechazar la suspensión?" });
@@ -131,9 +134,9 @@ test.describe("@suspension @contabilidad suspensión de 4ta con aprobación de C
       await rechazo.getByRole("button", { name: "Sí" }).click();
       await expect(con.locator("main")).toContainText("Sin constancias");
       expect(o.constancias()).toEqual([["RECHAZADA", "La constancia es de otra persona"]]);
-      expect(() => o.pagar()).toThrow(/fue rechazada/);
+      expect(o.pagar()).toEqual(["t"]);
       await tes.reload();
-      await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveText("Suspensión de 4ta rechazada");
+      await expect(tes.getByRole("status", { name: "Aviso del pago" })).toHaveText("Suspensión de 4ta rechazada");
 
       // Logística ve el motivo en la orden y el PDF rechazado no se puede borrar.
       await log.goto(`/logistica/ordenes/${o.obra}/${o.numero}?tipo=OS`);
@@ -160,14 +163,15 @@ test.describe("@suspension @contabilidad suspensión de 4ta con aprobación de C
       expect(o.constancias().map((c) => c[0])).toEqual(["RECHAZADA", "APROBADA"]);
       for (const rol of ["TESORERIA", "LOGISTICA"])
         expect(sql1(`select count(*) from notificaciones where user_id = '${uidDe(rol)}' and tipo = 'SUSPENSION_APROBADA' and titulo like '%${o.razon}'`), rol).toBe("1");
-      // Su retención cambió (de S/ 160 a 0): antes del pago, Logística se lo avisa al proveedor y confirma.
-      expect(() => o.pagar()).toThrow(/debe avisar al proveedor/);
+      // Su retención cambió (de S/ 160 a 0): Logística se lo avisa al proveedor y confirma.
+      await tes.reload();
+      await expect(tes.getByRole("status", { name: "Aviso del pago" })).toHaveText("Nueva retención sin avisar al proveedor");
       await log.goto(`/logistica/ordenes/${o.obra}/${o.numero}?tipo=OS`);
       const cambio = log.getByRole("region", { name: "Aviso de retención" });
       await cambio.getByRole("button", { name: "Confirmar envío" }).click();
       await expect(cambio).toHaveCount(0);
       await tes.reload();
-      await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveCount(0);
+      await expect(tes.getByRole("status", { name: "Aviso del pago" })).toHaveCount(0);
       expect(o.pagar()).toEqual(["t"]);
 
       // Quitarla: vuelve la retención.
@@ -178,7 +182,7 @@ test.describe("@suspension @contabilidad suspensión de 4ta con aprobación de C
       // Se le dijo S/ 0: vuelve la retención y hay que avisarle otra vez.
       expect(o.retencion()).toEqual(["160.00", "0.00"]);
       expect(o.constancias().map((c) => c[0])).toEqual(["RECHAZADA", "ANULADA"]);
-      expect(() => o.pagar()).toThrow(/debe avisar al proveedor/);
+      expect(o.pagar()).toEqual(["t"]);
     } finally {
       const subidos = sql(`select name from storage.objects where bucket_id = 'documentos' and name like 'proveedores/${o.ruc}/%'`).map((f) => f[0]);
       o.borrar();

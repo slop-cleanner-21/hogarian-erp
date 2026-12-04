@@ -10,7 +10,7 @@ import { cookieDiseno, leerDisenoItems } from "@/lib/diseno";
 import { cargarEntregas } from "@/lib/entregas";
 import { fecha } from "@/lib/format";
 import { pagosDeOrden } from "@/lib/pagos-orden";
-import { AVISAR_RETENCION, motivoSinPago } from "@/lib/retencion";
+import { AVISAR_RETENCION, avisoSinAprobar } from "@/lib/retencion";
 import { rechazosDeOrden } from "@/lib/rechazos";
 import { todas } from "@/lib/paginar";
 import { urlPublica } from "@/lib/supabase/config";
@@ -125,12 +125,11 @@ export async function vistaOrden(
     modo === "tesoreria" && comprobanteIds.length
       ? supabase.from("oc_items").select("obra_id, numero_oc").in("comprobante_id", comprobanteIds)
       : { data: [] as { obra_id: number; numero_oc: string }[] },
-    // Lo que detiene su pago: una suspensión de 4ta sin aprobar.
+    // Para avisar al pagar: una suspensión de 4ta sin aprobar.
     supabase.rpc("bloqueo_4ta_orden", { p_obra_id: obraId, p_numero: numero }),
     // También: una retención que cambió y Logística aún no se la avisó al proveedor.
     avisosRetencionDe(obraId, numero),
   ]);
-  const sinPago4ta = bloqueo4ta?.[0] ? motivoSinPago(bloqueo4ta[0].estado) : avisosRetencion.length ? `${AVISAR_RETENCION}: lo hace Logística` : null;
   const historicos = new Set((compHist ?? []).map((c) => c.id));
 
   // Precios de otras órdenes del mismo ítem (la actual no cuenta para comparar).
@@ -218,16 +217,7 @@ export async function vistaOrden(
     // En la consulta no se paga: sin saldo, no hay formulario ni acciones.
     saldo: modo === "tesoreria" && doc?.estado === "PENDIENTE" ? Number(doc.saldo) : 0,
     pagos,
-    bloqueo:
-      modo !== "tesoreria" ? null : doc?.falta_guia ? "Falta la guía de remisión: Logística debe registrarla antes del pago" : sinPago4ta,
-    pagoDetenido:
-      modo !== "tesoreria"
-        ? null
-        : bloqueo4ta?.[0]
-          ? `Suspensión de 4ta ${bloqueo4ta[0].estado === "RECHAZADA" ? "rechazada" : "por aprobar"}`
-          : avisosRetencion.length
-            ? "Logística debe avisar la nueva retención"
-            : null,
+    ...avisosDelPago(modo === "tesoreria", doc?.falta_guia === true, bloqueo4ta?.[0]?.estado ?? null, avisosRetencion.length > 0),
     entregas: (entregas || extraEntregas) && (
       <>
         {entregas && <Entregas obraId={obraId} numero={numero} lineas={entregas.lineas} entregas={entregas.entregas} />}
@@ -242,4 +232,14 @@ export async function vistaOrden(
     bancoDefault: prov?.banco ?? null,
     carpetaVoucher: `pagos/${orden.empresa_id}/${obraId}-${numero}`,
   };
+}
+
+/** Lo que Tesorería debe saber antes de pagar: avisa, no impide (que no se registre no significa que no se pague). */
+function avisosDelPago(enTesoreria: boolean, faltaGuia: boolean, suspension: string | null, retencionSinAvisar: boolean) {
+  const todos = [
+    faltaGuia && ["Falta la guía de remisión", "Falta la guía de remisión: la registra Logística"],
+    suspension && [`Suspensión de 4ta ${suspension === "RECHAZADA" ? "rechazada" : "por aprobar"}`, avisoSinAprobar(suspension)],
+    retencionSinAvisar && ["Nueva retención sin avisar al proveedor", `${AVISAR_RETENCION}: lo hace Logística`],
+  ].filter((a): a is string[] => enTesoreria && Array.isArray(a));
+  return { avisos: todos.map(([, largo]) => largo), avisoCorto: todos.map(([corto]) => corto).join(" · ") || null };
 }

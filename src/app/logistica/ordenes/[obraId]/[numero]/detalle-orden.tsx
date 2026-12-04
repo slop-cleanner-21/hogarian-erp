@@ -56,7 +56,7 @@ import { ContratoOS, type DatosContrato } from "./contrato-os";
 import { Valorizacion } from "./valorizacion";
 import { claveDetraccion, detraccionSugerida, textoDetraccion, type DetraccionItem } from "@/lib/detraccion";
 import { pctRetenido, retenidoDe } from "@/lib/garantia";
-import { avisoSuspension, esperaSuspension, etiquetaRetencion, motivoSinPago, retencion4ta, type Retenido4ta } from "@/lib/retencion";
+import { avisoSuspension, esperaSuspension, etiquetaRetencion, avisoSinAprobar, retencion4ta, type Retenido4ta } from "@/lib/retencion";
 import { ItemsOrden } from "@/components/items-orden";
 import { SelectorDiseno } from "@/components/selector-diseno";
 import type { DisenoItems } from "@/lib/diseno";
@@ -156,7 +156,7 @@ export function DetalleOrden({
   requiereGuia?: boolean;
   /** % de retención de 4ta del proveedor y sus constancias de suspensión. */
   retencionProveedor?: Retenido4ta;
-  /** La suspensión de 4ta sin aprobar que detiene el pago de esta orden. */
+  /** La suspensión de 4ta sin aprobar de un recibo de esta orden. */
   bloqueo4ta?: { estado: string; motivo: string | null; proveedor_id: number } | null;
   /** La retención de 4ta cambió: falta avisar al proveedor. */
   avisoRetencion?: React.ReactNode;
@@ -501,7 +501,7 @@ export function DetalleOrden({
             aria-label="Suspensión de 4ta"
             className={cn("rounded-panel p-4", bloqueo4ta.estado === "RECHAZADA" ? "bg-danger-bg text-danger" : "bg-warn-bg text-warn")}
           >
-            <p className="font-semibold">{motivoSinPago(bloqueo4ta.estado)}</p>
+            <p className="font-semibold">{avisoSinAprobar(bloqueo4ta.estado)}</p>
             {bloqueo4ta.motivo && <p>{bloqueo4ta.motivo}</p>}
             <Link
               href={`/logistica/proveedores?q=${encodeURIComponent(orden.proveedor_ruc ?? "")}`}

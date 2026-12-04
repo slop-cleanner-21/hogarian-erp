@@ -160,9 +160,9 @@ export default async function OrdenPage({ params }: PageProps<"/logistica/ordene
     // El firmante del contrato (solo OS), a la vez que lo demás.
     orden.tipo === "OS" ? representanteContratos(orden.empresa_id ?? null, { conFirma: false }) : Promise.resolve(null),
     constanciasDe([orden.proveedor_id!]),
-    // Lo que detiene su pago: una suspensión de 4ta sin aprobar.
+    // Una suspensión de 4ta sin aprobar en un recibo por pagar.
     supabase.rpc("bloqueo_4ta_orden", { p_obra_id: Number(obraId), p_numero: numero }),
-    // Su retención cambió y aún no se le avisó al proveedor (también detiene el pago).
+    // Su retención cambió y aún no se le avisó al proveedor.
     avisosRetencionDe(Number(obraId), numero),
     // La detracción de los ítems (la define Contabilidad) y las facturas con un cambio por revisar.
     supabase

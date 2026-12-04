@@ -1,9 +1,10 @@
 import { expect, test } from "./fixtures";
-import { sql, sql1, uidDe } from "./lib";
-import { aprobarConstancia, como, lima, ordenPorPagar, ponerConstancia } from "./lib-4ta";
+import { borrarArchivos, sql, sql1, uidDe } from "./lib";
+import { aprobarConstancia, como, lima, llenarPago, ordenPorPagar, ponerConstancia } from "./lib-4ta";
 
-// Retenciones de 4ta (migración prod1_retenciones_aviso): si la de un recibo cambia, el pago espera a que Logística se lo
-// avise al proveedor; y la lista de Contabilidad con lo que va sin retención sin una suspensión aprobada.
+// Retenciones de 4ta (migración prod1_retenciones_aviso): si la de un recibo cambia, Logística se lo avisa al proveedor, y
+// Tesorería lo ve antes de pagar (no impide el pago, prod1_pago_con_aviso); y la lista de Contabilidad con lo que va sin
+// retención sin una suspensión aprobada.
 
 const sinPrimeroDeEnero = () => test.skip(lima(-1).slice(0, 4) !== lima().slice(0, 4), "el 1 de enero no hay una fecha de ayer del mismo año");
 const avisos = (o: { razon: string }, rol: string, tipo: string) =>
@@ -18,7 +19,7 @@ const dejarPagada = (o: ReturnType<typeof ordenPorPagar>, fecha = lima()) =>
        update ordenes_compra set estado = 'PAGADA' where obra_id = ${o.obra}`);
 
 test.describe("@retenciones @contabilidad la retención de 4ta cambia: aviso al proveedor y lista de Contabilidad", () => {
-  test("la base: nace al aprobarse, detiene el pago, solo Logística lo confirma y se pide otra vez si vuelve a cambiar", () => {
+  test("la base: nace al aprobarse, no impide el pago, solo Logística lo confirma y se pide otra vez si vuelve a cambiar", () => {
     sinPrimeroDeEnero();
     const o = ordenPorPagar();
     try {
@@ -31,7 +32,7 @@ test.describe("@retenciones @contabilidad la retención de 4ta cambia: aviso al 
       aprobarConstancia(o.prov);
       expect(porAvisar(o.recibo)).toEqual([["160.00", "0.00", "2000.00"]]);
       expect(avisos(o, "LOGISTICA", "RETENCION_CAMBIO")).toBe("1");
-      expect(() => o.pagar()).toThrow(/cambió de S\/ 160\.00 a S\/ 0\.00.*avisar al proveedor/);
+      expect(o.pagar()).toEqual(["t"]);
 
       const confirmar = (cifra: number) => `select confirmar_aviso_retencion(${o.recibo}, ${cifra}) is not null`;
       expect(() => como("TESORERIA", confirmar(0))).toThrow(/No tienes permiso/);
@@ -52,7 +53,7 @@ test.describe("@retenciones @contabilidad la retención de 4ta cambia: aviso al 
     }
   });
 
-  test("Logística avisa y confirma; hasta entonces Tesorería no paga", async ({ abrir, revisarPantalla }) => {
+  test("Logística avisa y confirma; mientras tanto Tesorería ve el aviso", async ({ abrir, revisarPantalla }) => {
     sinPrimeroDeEnero();
     const o = ordenPorPagar();
     try {
@@ -60,8 +61,10 @@ test.describe("@retenciones @contabilidad la retención de 4ta cambia: aviso al 
       aprobarConstancia(o.prov);
 
       const tes = await abrir("tesoreria", `/tesoreria/pago/${o.obra}/${o.numero}`);
-      await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveText("Logística debe avisar la nueva retención");
-      await expect(tes.getByRole("button", { name: "Aprobar pago" })).toBeDisabled();
+      await expect(tes.getByRole("status", { name: "Aviso del pago" })).toHaveText("Nueva retención sin avisar al proveedor");
+      await expect(tes.getByRole("alert").filter({ hasText: "lo hace Logística" })).toBeVisible();
+      await expect(tes.getByRole("textbox", { name: "N° de operación", exact: true })).toBeEnabled();
+      await revisarPantalla(tes);
 
       const log = await abrir("logistica", `/logistica?tipo=OS&tab=todas&q=${encodeURIComponent(o.razon)}`);
       await expect(log.locator("main")).toContainText("Avisar retención");
@@ -89,10 +92,29 @@ test.describe("@retenciones @contabilidad la retención de 4ta cambia: aviso al 
       expect(o.retencion()).toEqual(["0.00", "0.00"]);
       expect(avisos(o, "TESORERIA", "POR_PAGAR")).toBe("1");
       await tes.reload();
-      await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveCount(0);
+      await expect(tes.getByRole("status", { name: "Aviso del pago" })).toHaveCount(0);
       expect(o.pagar()).toEqual(["t"]);
     } finally {
       o.borrar();
+    }
+  });
+
+  test("con la suspensión por aprobar, Tesorería paga igual y el recibo queda en alerta", async ({ abrir }) => {
+    sinPrimeroDeEnero();
+    const o = ordenPorPagar();
+    try {
+      ponerConstancia(o.prov);
+      const tes = await abrir("tesoreria", `/tesoreria/pago/${o.obra}/${o.numero}`);
+      const confirmar = await llenarPago(tes);
+      // Antes de confirmar se repite el aviso.
+      await expect(confirmar).toContainText("Suspensión de 4ta por aprobar: el recibo va sin retención");
+      await confirmar.getByRole("button", { name: "Sí" }).click();
+      await expect.poll(() => sql1(`select estado from ordenes_compra where obra_id = ${o.obra}`), { timeout: 15_000 }).toBe("PAGADA");
+      expect(sql(`select alerta, causa, pagado from v_recibos_retencion where comprobante_id = ${o.recibo}`)[0]).toEqual(["t", "POR_APROBAR", "t"]);
+    } finally {
+      const subidos = sql(`select name from storage.objects where bucket_id = 'documentos' and name like 'pagos/%/${o.obra}-${o.numero}/%'`).map((f) => f[0]);
+      o.borrar();
+      await borrarArchivos(subidos);
     }
   });
 

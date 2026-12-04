@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures";
 import { sql, sql1, sqlScript, uidDe, uidSql } from "./lib";
+import { como, llenarPago } from "./lib-4ta";
 
 // Detracciones (las define Contabilidad en el ítem, Logística las ve al facturar, Tesorería paga el neto), rechazo con
 // factura nueva e historial de rechazos, y el pago visible en las etapas siguientes de la orden.
@@ -203,22 +204,28 @@ test.describe("@pagos @tesoreria @logistica contexto de la compra en el presupue
   });
 });
 
-test.describe("@pagos @tesoreria pago bloqueado", () => {
-  test("si falta la guía de remisión, el formulario de pago está deshabilitado", async ({ abrir }) => {
+test.describe("@pagos @tesoreria pago con aviso", () => {
+  test("si falta la guía de remisión, se avisa y se puede pagar igual", async ({ abrir, revisarPantalla }) => {
     const fila = sql("select obra_id, numero from v_por_pagar where estado = 'PENDIENTE' and falta_guia order by obra_id desc, numero limit 1")[0];
     test.skip(!fila, "ninguna orden por pagar sin guía");
     const [obraId, numero] = fila;
     const page = await abrir("tesoreria", `/tesoreria/pago/${obraId}/${encodeURIComponent(numero)}`);
     await expect(page.getByRole("alert").filter({ hasText: "guía de remisión" })).toBeVisible();
-    for (const campo of [
-      page.getByRole("textbox", { name: "Monto", exact: true }),
-      page.getByLabel("Fecha", { exact: true }),
-      page.getByRole("textbox", { name: "N° de operación", exact: true }),
-    ])
-      await expect(campo).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Banco", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Subir voucher" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Aprobar pago" })).toBeDisabled();
+    await expect(page.getByRole("status", { name: "Aviso del pago" })).toHaveText("Falta la guía de remisión");
+    await revisarPantalla(page);
+    const confirmar = await llenarPago(page);
+    await expect(confirmar).toContainText("Falta la guía de remisión: la registra Logística");
+    // Sin confirmar: la orden de la demo queda como estaba.
+    await confirmar.getByRole("button", { name: "No", exact: true }).click();
+    await expect(confirmar).toBeHidden();
+    // Y la base ya no lo rechaza (en una transacción que se revierte).
+    expect(
+      como(
+        "TESORERIA",
+        `select pagar_documento(${obraId}, '${numero}', null, current_date, 'BCP', 'E2E-GUIA',
+           (select saldo from v_por_pagar where obra_id = ${obraId} and numero = '${numero}'), 'pagos/e2e/guia.pdf', 'voucher.pdf') > 0`,
+      ).at(-1),
+    ).toEqual(["t"]);
   });
 });
 

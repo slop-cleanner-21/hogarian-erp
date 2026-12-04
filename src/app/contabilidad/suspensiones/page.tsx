@@ -58,7 +58,7 @@ export default async function SuspensionesPage({ searchParams }: PageProps<"/con
   const filtradas = todasLas
     .filter((c) => estado === TODOS || (c.vigente && c.estado === estado))
     .filter((c) => !q || matches(`${c.proveedor?.razon_social} ${c.proveedor?.ruc_o_cod}`, q));
-  // Las que esperan, primero la más antigua.
+  // Las por aprobar, primero la más antigua.
   if (estado === "POR_APROBAR") filtradas.reverse();
 
   const { data: firmadas } = filtradas.length

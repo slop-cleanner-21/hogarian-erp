@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { sql, sql1, sqlScript, uidDe } from "./lib";
 
 // Ayudas de las pruebas de la retención de 4ta (suspensión y retenciones).
@@ -61,6 +62,16 @@ export function ordenPorPagar() {
            delete from partidas where obra_id = ${obra}; delete from obra_etapas where obra_id = ${obra}; delete from obras where id = ${obra};
            delete from proveedores where id = ${prov};`),
   };
+}
+
+/** Tesorería llena el pago y abre la confirmación; no confirma. */
+export async function llenarPago(page: Page, operacion = "E2E") {
+  await page.getByRole("button", { name: "Banco", exact: true }).click();
+  await page.getByRole("listbox", { name: "Banco" }).getByRole("option", { name: "BCP", exact: true }).click();
+  await page.getByRole("textbox", { name: "N° de operación", exact: true }).fill(operacion);
+  await page.getByLabel("Archivos del voucher").setInputFiles("tests/e2e/archivos/ariant.png");
+  await page.getByRole("button", { name: "Aprobar pago" }).click();
+  return page.getByRole("dialog", { name: "¿Aprobar pago?" });
 }
 
 /** La constancia puesta directo en la base (sin usuario no exige el archivo): deja una por aprobar. */

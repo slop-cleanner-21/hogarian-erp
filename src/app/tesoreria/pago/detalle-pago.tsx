@@ -106,8 +106,8 @@ export function DetallePago({
   pantallaDiseno = "orden-tesoreria",
   entregas,
   contexto,
-  bloqueo = null,
-  pagoDetenido = null,
+  avisos = [],
+  avisoCorto = null,
 }: {
   titulo: string;
   /** Etiqueta, valor y si se puede copiar (datos para hacer la transferencia). */
@@ -127,10 +127,10 @@ export function DetallePago({
   destino: Destino;
   bancoDefault: string | null;
   carpetaVoucher: string;
-  /** Motivo por el que aún no se puede aprobar el pago (p. ej. falta la guía). */
-  bloqueo?: string | null;
-  /** En pocas palabras, junto al botón (suspensión de 4ta por aprobar o rechazada). */
-  pagoDetenido?: string | null;
+  /** Lo que conviene saber antes de pagar (falta la guía, suspensión de 4ta sin aprobar…); no impide el pago. */
+  avisos?: string[];
+  /** Lo mismo en pocas palabras, junto al botón. */
+  avisoCorto?: string | null;
   /** Entregas con fotos de la orden (solo lectura). */
   entregas?: React.ReactNode;
   /** La orden dentro del presupuesto de la obra (obra, etapas e ítems). */
@@ -192,6 +192,8 @@ export function DetallePago({
 
   const listo = Number(monto) > 0 && Number(monto) <= saldo + 0.005 && !!banco && operacion.trim() !== "" && vouchers.length > 0;
 
+  const faltan = <Faltan items={[!banco && "banco", operacion.trim() === "" && "N° de operación", vouchers.length === 0 && "voucher"]} />;
+
   const abrirPdf = () =>
     startTransition(async () => {
       if (!pdfOrden) return;
@@ -233,7 +235,7 @@ export function DetallePago({
   return (
     <>
       <TopBar title={titulo} back={volverA} right={<SelectorDiseno pantalla={pantallaDiseno} tipo="items" actual={diseno} />} />
-      <main className={cn("mx-auto flex max-w-2xl flex-col gap-3 px-4 pt-3", pendiente ? "pb-28" : "pb-10")}>
+      <main className={cn("mx-auto flex max-w-2xl flex-col gap-3 px-4 pt-3", pendiente ? (avisoCorto ? "pb-44" : "pb-28") : "pb-10")}>
         <section className="rounded-panel bg-surface px-4 py-1">
           {datos.map(([k, v, copiable]) =>
             copiable ? (
@@ -481,14 +483,15 @@ export function DetallePago({
           </Lista>
         )}
 
-        {bloqueo && pendiente && (
-          <p role="alert" className="rounded-panel bg-warn-bg px-4 py-3 font-semibold text-warn">
-            {bloqueo}
-          </p>
+        {avisos.length > 0 && pendiente && (
+          <div role="alert" className="flex flex-col gap-2 rounded-panel bg-warn-bg px-4 py-3 font-semibold text-warn">
+            {avisos.map((a) => (
+              <p key={a}>{a}</p>
+            ))}
+          </div>
         )}
         {pendiente && (
-          // Con un bloqueo (p. ej. falta la guía) no se puede llenar el pago.
-          <fieldset disabled={!!bloqueo} className="m-0 flex min-w-0 flex-col gap-4 rounded-panel border-0 bg-surface p-4">
+          <fieldset className="m-0 flex min-w-0 flex-col gap-4 rounded-panel border-0 bg-surface p-4">
             <div className="grid grid-cols-2 gap-3">
               <Field label="Monto">
                 <Input value={soles(saldo)} readOnly aria-readonly className="num text-right" />
@@ -581,19 +584,22 @@ export function DetallePago({
       {pendiente && (
         <ActionBar
           arriba={
-            pagoDetenido ? (
-              <p role="status" aria-label="Pago detenido" className="rounded-field bg-warn-bg px-3 py-2 text-[15px] font-medium text-warn">
-                {pagoDetenido}
-              </p>
+            avisoCorto ? (
+              <div className="flex flex-col gap-2">
+                <p role="status" aria-label="Aviso del pago" className="rounded-field bg-warn-bg px-3 py-2 text-[15px] font-medium text-warn">
+                  {avisoCorto}
+                </p>
+                {faltan}
+              </div>
             ) : (
-              !bloqueo && <Faltan items={[!banco && "banco", operacion.trim() === "" && "N° de operación", vouchers.length === 0 && "voucher"]} />
+              faltan
             )
           }
         >
           <Button variant="secondary" disabled={pending} onClick={() => setRechazar(true)}>
             Rechazar
           </Button>
-          <Button className="flex-1" disabled={!listo || pending || !!bloqueo} onClick={() => setConfirmar(true)}>
+          <Button className="flex-1" disabled={!listo || pending} onClick={() => setConfirmar(true)}>
             Aprobar pago
           </Button>
         </ActionBar>
@@ -675,6 +681,13 @@ export function DetallePago({
           <span>Op. {operacion}</span>
           <span>{banco}</span>
         </p>
+        {/* Solo abierta: cerrada, el aviso quedaría repetido (y oculto) en la página. */}
+        {confirmar &&
+          avisos.map((x) => (
+            <p key={x} className="rounded-field bg-warn-bg px-3 py-2 text-[15px] font-semibold text-warn">
+              {x}
+            </p>
+          ))}
       </Confirm>
     </>
   );
