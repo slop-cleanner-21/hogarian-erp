@@ -25,7 +25,7 @@ export type FichaConstancia = {
   cargada: string;
   resuelta: string | null;
   url: string | null;
-  /** Los recibos por pagar que dependen de esta constancia. */
+  /** Los recibos cuyo pago espera esta constancia. */
   esperan: { obraId: number; numeroOc: string; obra: string; recibo: string; total: number }[];
 };
 
@@ -110,8 +110,8 @@ export function ListaConstancias({ constancias }: { constancias: FichaConstancia
               </EnlaceArchivo>
             )}
             {c.esperan.length > 0 && (
-              <section aria-label="Pagos pendientes">
-                <h3 className="text-[15px] font-medium text-ink-2">Pagos pendientes</h3>
+              <section aria-label="Pagos que esperan">
+                <h3 className="text-[15px] font-medium text-ink-2">Pagos que esperan</h3>
                 <ul>
                   {c.esperan.map((e) => (
                     <li key={`${e.obraId}-${e.numeroOc}-${e.recibo}`} className="border-b border-line last:border-0">

@@ -41,7 +41,7 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   guía y el PDF o la foto (RPC `registrar_guia`). Si se anula la OC, Logística marca «Ya se anuló en
   SUNAT». Como la registra la misma Logística, una OC que requiere guía **no se envía a Tesorería**
   sin ella (`enviar_a_tesoreria` la rechaza y el botón pasa a «Falta la guía de remisión»). El aviso
-  de Tesorería («Falta la guía…») queda solo para datos viejos o del MVP y no impide el pago (ver «El pago avisa»).
+  de Tesorería («Falta la guía…») queda solo para datos viejos o del MVP.
   «Requiere guía» se marca al crear la OC, se puede cambiar en Cotizando y Facturar y se decide por última vez al
   **registrar la factura**; desde ahí queda fijo, también en la base (`set_requiere_guia`): sin guía,
   la OC pasa **directo a Tesorería** en cuanto queda facturada («Registrar y enviar a Tesorería»); con guía,
@@ -139,26 +139,28 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   - Cada constancia queda en `constancias_4ta` (`POR_APROBAR`, `APROBADA`, `RECHAZADA`, `ANULADA`); solo la escriben el disparador del
     proveedor y `resolver_suspension_4ta`. De cada año rige la última cargada: la de 2027 no cambia los recibos de 2026. Cambiar el
     archivo o la fecha vuelve a «Por aprobar». El PDF de una constancia no se puede borrar.
-  - **Por aprobar:** los recibos se calculan como si la tuviera (sin retención) y todo avanza hasta Tesorería, que al pagar ve
-    «Suspensión de 4ta por aprobar» (ver «El pago avisa»; la regla está en `v_recibos_en_espera_4ta`). La orden de Logística lo dice
-    con un enlace al proveedor, y también se advierte al registrar otro recibo mientras tanto.
+  - **Por aprobar:** los recibos se calculan como si la tuviera (sin retención) y todo avanza hasta Tesorería, salvo el pago: la base
+    lo rechaza (disparador en `pago_aplicaciones`; la regla está en `v_recibos_en_espera_4ta`) y junto al botón dice «Suspensión de
+    4ta por aprobar». La orden de Logística lo dice con un enlace al proveedor, y otro recibo que se registre mientras tanto avanza y
+    queda igual de detenido (se advierte al registrarlo).
   - **Aprobada:** se paga sin retención; Logística compra con ella sin otro permiso.
-  - **Rechazada** (con motivo): el recibo sigue sin retención y Tesorería ve «Suspensión de 4ta rechazada». Logística sube otro PDF
-    (vuelve a «Por aprobar») o desmarca la suspensión: vuelve la retención a los recibos sin pagar.
+  - **Rechazada** (con motivo): la orden queda lista para pagar, sin retención y detenida («Suspensión de 4ta rechazada»). Logística
+    sube otro PDF (vuelve a «Por aprobar») o desmarca la suspensión: vuelve la retención a los recibos sin pagar.
   - **Contabilidad › Suspensiones** (`/contabilidad/suspensiones`): Por aprobar (la más antigua primero), Aprobadas, Rechazadas y
-    Todas; cada una con su PDF y sus pagos pendientes.
+    Todas; cada una con su PDF y los pagos que la esperan.
   - Las conocidas por RUC (`suspensiones_4ta`, solo para la base; seed `suspensiones_4ta.sql`, datos reales, fuera del repo) ponen la
     fecha y el N° a un proveedor nuevo, pero **no se aplican hasta que se suba su PDF**. Las que ya estaban sin PDF no se borran
     (esos proveedores se pueden seguir editando) y dejan de aplicar. Con un recibo de más de S/ 1,500 sin suspensión aprobada, Nueva
     OS y el detalle de la orden avisan qué falta.
-- **La retención cambia: hay que avisarle al proveedor** (migración `prod1_retenciones_aviso`):
+- **La retención cambia: se avisa al proveedor antes de pagar** (migración `prod1_retenciones_aviso`):
   - `comprobantes.retencion_informada` guarda la retención con la que se registró cada recibo. Si un recibo sin pagar termina con
     otra y ya está resuelta (se aprobó su suspensión, se quitó, o dejó de regir al cambiar de año), queda **por avisar**
     (`v_retencion_por_avisar`, la única regla). Mientras la suspensión esté por aprobar o rechazada todavía no hay aviso.
   - Logística recibe el aviso, lo ve en la lista («Avisar retención») y en la orden: retención antes y ahora, neto y el WhatsApp
     escrito (nombra el recibo, no la orden). **«Confirmar envío»** (Logística o Admin, `confirmar_aviso_retencion`) lo cierra; si
-    la cifra cambió mientras tanto, la base pide avisar de nuevo. Hasta entonces Tesorería ve «Nueva retención sin avisar al
-    proveedor» (ver «El pago avisa»). Al confirmar, si la orden ya estaba en Tesorería, Tesorería recibe «lista para pagar».
+    la cifra cambió mientras tanto, la base pide avisar de nuevo. Hasta entonces la base no deja pagar (disparador en
+    `pago_aplicaciones`) y Tesorería ve «Logística debe avisar la nueva retención». Al confirmar, si la orden ya estaba en
+    Tesorería, Tesorería recibe «lista para pagar».
   - Corregir tipo, fecha o total del recibo lo registra de nuevo (sin aviso). Un recibo pagado no cambia ni avisa.
 - **Contabilidad › Retenciones** (`/contabilidad/retenciones`, vista `v_recibos_retencion`): los recibos por honorarios vigentes,
   con pestañas Todos, En alerta, Por pagar, Pagados e Históricos, buscador y filtros por obra, proveedor y fecha del recibo.
@@ -233,15 +235,6 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   todas a 360 px (Borrador, Cotizando, Facturar, Guía en OC o Contrato en OS, Tesorería, Pagada / Enviada, Recibida (las del
   Excel y el MVP), Anulada, Todas). En «Guía» / «Contrato» (facturadas) cada fila dice lo que falta: «Subir guía» o
   «Firmar contrato».
-- **El pago avisa, no impide** (migración `prod1_pago_con_aviso`): que el sistema no deje registrar un pago no significa que no se
-  haga. Con la guía que falta, una suspensión de 4ta por aprobar o rechazada, o una nueva retención sin avisar, Tesorería ve el
-  aviso arriba de la orden, junto al botón y otra vez al confirmar «¿Aprobar pago?», y puede pagar. Un recibo pagado así, sin
-  retención y sin una suspensión aprobada que cubra ese día, queda **en alerta** en Contabilidad › Retenciones.
-  **Todo cambio de retención le llega a Logística** (migración `prod1_pago_avisa_logistica`): si se paga con una retención
-  distinta de la que se registró y esa cifra no se le había notificado (suspensión por aprobar o rechazada), al pagar recibe
-  «Cambió la retención de 4ta», con las dos cifras y la orden, para avisar al proveedor. El bloque «Confirmar envío» es solo de
-  lo que falta pagar: desaparece al pagar. La revisión de una detracción que cambió es distinta: la orden sale de Tesorería hasta
-  que Logística la confirma, y ahí la base sí rechaza el pago.
 - **Pago completo:** Tesorería paga siempre la orden entera (todo su saldo): el monto viene fijo y
   `pagar_documento` rechaza un pago parcial. Una orden vieja con pago parcial se paga por lo que le falta.
   El total de la orden muestra la detracción y la retención (Logística y Tesorería), para que lo pagado
@@ -597,7 +590,9 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
 - **Subido el 04/12/2026, tarde** (`prod1_detraccion_lote` y `prod1_detraccion_conviven`): sugerencias, plantilla de Excel y órdenes
   existentes que conviven con distinta detracción. No se definió ningún ítem: las sugerencias las acepta Contabilidad.
 - **Subido el 04/12/2026:** `prod1_detraccion_transporte` (mínimo de S/ 400 para las facturas solo de transporte).
-- **Subido el 04/12/2026:** `prod1_pago_con_aviso` (el pago avisa, no impide) y `prod1_pago_avisa_logistica`.
+- **Subido y revertido el 04/12/2026:** `prod1_pago_con_aviso` y `prod1_pago_avisa_logistica` dejaban pagar con la guía faltante, la
+  suspensión de 4ta sin aprobar o la nueva retención sin avisar. **Una orden con eso pendiente no se paga:** `prod1_pago_bloqueado`
+  devolvió los tres bloqueos el mismo día; en el rato que estuvo abierto no se registró ningún pago.
 - **Al traer el módulo de Contabilidad completo (rama `contabilidad`):** esta migración tiene fecha posterior a las de la rama y su
   `rol_prod1` pisa el de la rama (no incluye al Asistente, que no habrá). Llamar `fn_cierre_mvp_contabilidad(false)`, quitar el
   disparador `notificaciones_sin_pantalla` y ampliar las rutas de Contabilidad en `src/lib/prod1.ts` y en la navegación. Los nombres de

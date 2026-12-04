@@ -235,7 +235,7 @@ test.describe("@prod1 @logistica facturar: guía y retención", () => {
       await page.getByRole("listbox", { name: "Tipo de comprobante" }).getByRole("option", { name: "Factura", exact: true }).click();
       await expect(hoja.getByText(/el contrato pasa a ser comercial/)).toBeVisible();
 
-      // Con la suspensión cargada y aún por aprobar, un recibo que se registre va sin retención y se advierte que aún no está aprobada.
+      // Con la suspensión cargada y aún por aprobar, un recibo que se registre va sin retención y se advierte que no se podrá pagar.
       sql(`update proveedores set suspension_4ta_fecha = date_trunc('year', now() at time zone 'America/Lima')::date, suspension_4ta_path = 'proveedores/e2e/constancia.pdf' where id = ${prov}`);
       await page.reload();
       await page.getByRole("button", { name: "Registrar comprobante" }).click();
@@ -243,7 +243,7 @@ test.describe("@prod1 @logistica facturar: guía y retención", () => {
       await page.getByRole("listbox", { name: "Tipo de comprobante" }).getByRole("option", { name: "Recibo por honorarios", exact: true }).click();
       await hoja.getByLabel("Total").fill("2000");
       await expect(hoja.getByLabel("Retención 4ta · suspensión por aprobar")).toHaveValue("S/ 0.00");
-      await expect(hoja).toContainText("Suspensión de 4ta por aprobar: el recibo va sin retención y Contabilidad aún no la aprueba");
+      await expect(hoja).toContainText("Suspensión de 4ta por aprobar: se podrá pagar cuando Contabilidad la apruebe");
 
       // Aprobada por Contabilidad, no se retiene.
       sql(`update constancias_4ta set estado = 'APROBADA' where proveedor_id = ${prov} and estado = 'POR_APROBAR'`);

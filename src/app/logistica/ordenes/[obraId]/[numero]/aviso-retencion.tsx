@@ -13,7 +13,7 @@ const BOTON_BLOQUE = "h-16 flex-col gap-1 px-1 text-[15px]";
 
 /**
  * La retención de 4ta de un recibo cambió desde que se registró: Logística se lo avisa al proveedor y confirma el envío.
- * Mientras tanto Tesorería ve el aviso (confirmar_aviso_retencion).
+ * Hasta entonces la base no deja pagarlo (confirmar_aviso_retencion).
  */
 export function AvisosRetencion({ avisos, empresa, obra, telefono }: { avisos: AvisoRetencion[]; empresa: string; obra: string; telefono: string | null }) {
   const router = useRouter();

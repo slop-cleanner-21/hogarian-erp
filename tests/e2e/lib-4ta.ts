@@ -1,4 +1,3 @@
-import type { Page } from "@playwright/test";
 import { sql, sql1, sqlScript, uidDe } from "./lib";
 
 // Ayudas de las pruebas de la retención de 4ta (suspensión y retenciones).
@@ -7,13 +6,13 @@ export const lima = (dias = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "
 export const al_azar = () => Math.floor(Math.random() * 9_000_000 + 1_000_000);
 export const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Una sentencia como ese rol, dentro de una transacción que se revierte (o `fin`: "commit"). `antes` corre como postgres. */
-export const como = (rol: string, sentencia: string, antes = "", fin: "rollback" | "commit" = "rollback") =>
+/** Una sentencia como ese rol, dentro de una transacción que se revierte. `antes` corre como postgres. */
+export const como = (rol: string, sentencia: string, antes = "") =>
   sqlScript(`begin; ${antes}
     select set_config('request.jwt.claims', json_build_object('sub', '${uidDe(rol)}', 'role', 'authenticated')::text, true) is null;
     set local role authenticated;
     ${sentencia};
-    ${fin};`);
+    rollback;`);
 
 /** Proveedor, obra y una OS en Tesorería con su recibo por honorarios de S/ 2,000 (retención de 8 %). */
 export function ordenPorPagar() {
@@ -45,14 +44,11 @@ export function ordenPorPagar() {
     recibo,
     retencion: () => sql(`select retencion, retencion_informada from comprobantes where id = ${recibo}`)[0],
     constancias: () => sql(`select estado, coalesce(motivo, '') from constancias_4ta where proveedor_id = ${prov} order by id`),
-    /** Tesorería la paga en la base; se revierte, salvo con "commit". */
-    pagar: (fin?: "commit") =>
+    pagar: () =>
       como(
         "TESORERIA",
         `select pagar_documento(${obra}, '${numero}', null, current_date, 'BCP', 'E2E${n}',
            (select saldo from v_por_pagar where obra_id = ${obra} and numero = '${numero}'), 'pagos/e2e/${n}.pdf', 'voucher.pdf') > 0`,
-        "",
-        fin,
       ).at(-1),
     borrar: () =>
       sql(`delete from notificaciones where titulo like '%${razon}' or href like '%/${obra}/%' or href like '%${ruc}%';
@@ -65,16 +61,6 @@ export function ordenPorPagar() {
            delete from partidas where obra_id = ${obra}; delete from obra_etapas where obra_id = ${obra}; delete from obras where id = ${obra};
            delete from proveedores where id = ${prov};`),
   };
-}
-
-/** Tesorería llena el pago y abre la confirmación; no confirma. */
-export async function llenarPago(page: Page, operacion = "E2E") {
-  await page.getByRole("button", { name: "Banco", exact: true }).click();
-  await page.getByRole("listbox", { name: "Banco" }).getByRole("option", { name: "BCP", exact: true }).click();
-  await page.getByRole("textbox", { name: "N° de operación", exact: true }).fill(operacion);
-  await page.getByLabel("Archivos del voucher").setInputFiles("tests/e2e/archivos/ariant.png");
-  await page.getByRole("button", { name: "Aprobar pago" }).click();
-  return page.getByRole("dialog", { name: "¿Aprobar pago?" });
 }
 
 /** La constancia puesta directo en la base (sin usuario no exige el archivo): deja una por aprobar. */

@@ -36,11 +36,11 @@ export const suspensionDelAnio = (otorgada: string | null | undefined, hoy: stri
 export const constanciaPara = (constancias: Constancia[], fecha: string) =>
   constancias.find((c) => c.estado !== "ANULADA" && suspensionVigente(c.fecha, fecha)) ?? null;
 
-/** El aviso de un recibo que va sin retención por una suspensión que Contabilidad no ha aprobado. No impide pagarlo. */
-export const avisoSinAprobar = (estado: string) =>
+/** Por qué un recibo sin retención aún no se puede pagar. */
+export const motivoSinPago = (estado: string) =>
   estado === "RECHAZADA"
-    ? "Suspensión de 4ta rechazada: el recibo va sin retención. Logística debe subir otra constancia o quitarla"
-    : "Suspensión de 4ta por aprobar: el recibo va sin retención y Contabilidad aún no la aprueba";
+    ? "Suspensión de 4ta rechazada: Logística debe subir otra constancia o quitarla"
+    : "Suspensión de 4ta por aprobar: se podrá pagar cuando Contabilidad la apruebe";
 
 /** El rótulo de la retención de un recibo por honorarios de esa fecha. */
 export function etiquetaRetencion(fecha: string, proveedor: Pick<Retenido4ta, "pct" | "constancias">) {
@@ -50,10 +50,10 @@ export function etiquetaRetencion(fecha: string, proveedor: Pick<Retenido4ta, "p
   return `Retención 4ta · suspensión ${ESTADO_CONSTANCIA[c.estado].toLowerCase()}`;
 }
 
-/** Al registrar un recibo: si va sin retención por una suspensión que aún no está aprobada. */
+/** Al registrar un recibo: si va sin retención por una suspensión que aún no se puede pagar. */
 export function esperaSuspension(total: number, fecha: string, constancias: Constancia[], hoy: string) {
   const c = total > RETENCION_4TA_MINIMO ? constanciaPara(constancias, fecha > hoy ? fecha : hoy) : null;
-  return c && c.estado !== "APROBADA" ? avisoSinAprobar(c.estado) : null;
+  return c && c.estado !== "APROBADA" ? motivoSinPago(c.estado) : null;
 }
 
 /**
@@ -64,7 +64,7 @@ export function avisoSuspension(total: number, proveedor: Pick<Retenido4ta, "con
   if (!(total > RETENCION_4TA_MINIMO)) return null;
   const c = proveedor.constancias.find((x) => x.estado !== "ANULADA" && suspensionDelAnio(x.fecha, hoy));
   if (c?.estado === "APROBADA") return null;
-  if (c?.estado === "POR_APROBAR") return avisoSinAprobar(c.estado);
+  if (c?.estado === "POR_APROBAR") return motivoSinPago(c.estado);
   if (c?.estado === "RECHAZADA") return `Suspensión de 4ta rechazada: ${c.motivo}`;
   if (suspensionDelAnio(proveedor.fichaFecha, hoy)) return `${FALTA_PDF}: se retiene en recibos de más de ${soles(RETENCION_4TA_MINIMO)}`;
   return "Sin suspensión de 4ta: pídele la constancia al proveedor";
