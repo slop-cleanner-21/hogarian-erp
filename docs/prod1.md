@@ -597,8 +597,7 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
 - **Subido el 04/12/2026, tarde** (`prod1_detraccion_lote` y `prod1_detraccion_conviven`): sugerencias, plantilla de Excel y órdenes
   existentes que conviven con distinta detracción. No se definió ningún ítem: las sugerencias las acepta Contabilidad.
 - **Subido el 04/12/2026:** `prod1_detraccion_transporte` (mínimo de S/ 400 para las facturas solo de transporte).
-- **Sin subir (solo en local):** `prod1_pago_con_aviso` (el pago avisa, no impide) y `prod1_pago_avisa_logistica`. Al subirlo, las
-  migraciones van antes del push de `main`: al revés, la pantalla deja pagar y la base lo rechaza.
+- **Subido el 04/12/2026:** `prod1_pago_con_aviso` (el pago avisa, no impide) y `prod1_pago_avisa_logistica`.
 - **Al traer el módulo de Contabilidad completo (rama `contabilidad`):** esta migración tiene fecha posterior a las de la rama y su
   `rol_prod1` pisa el de la rama (no incluye al Asistente, que no habrá). Llamar `fn_cierre_mvp_contabilidad(false)`, quitar el
   disparador `notificaciones_sin_pantalla` y ampliar las rutas de Contabilidad en `src/lib/prod1.ts` y en la navegación. Los nombres de
