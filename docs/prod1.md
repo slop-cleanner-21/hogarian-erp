@@ -140,11 +140,11 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
     proveedor y `resolver_suspension_4ta`. De cada año rige la última cargada: la de 2027 no cambia los recibos de 2026. Cambiar el
     archivo o la fecha vuelve a «Por aprobar». El PDF de una constancia no se puede borrar.
   - **Por aprobar:** los recibos se calculan como si la tuviera (sin retención) y todo avanza hasta Tesorería, salvo el pago: la base
-    lo rechaza (disparador en `pago_aplicaciones`; la regla está en `v_recibos_en_espera_4ta`) y junto al botón dice «Suspensión de
-    4ta por aprobar». La orden de Logística lo dice con un enlace al proveedor, y otro recibo que se registre mientras tanto avanza y
+    lo rechaza (disparador en `pago_aplicaciones`; la regla está en `v_recibos_en_espera_4ta`) y junto al botón dice «No pagar:
+    suspensión de 4ta por aprobar». La orden de Logística lo dice con un enlace al proveedor, y otro recibo que se registre mientras tanto avanza y
     queda igual de detenido (se advierte al registrarlo).
   - **Aprobada:** se paga sin retención; Logística compra con ella sin otro permiso.
-  - **Rechazada** (con motivo): la orden queda lista para pagar, sin retención y detenida («Suspensión de 4ta rechazada»). Logística
+  - **Rechazada** (con motivo): la orden queda lista para pagar, sin retención y detenida («No pagar: suspensión de 4ta rechazada»). Logística
     sube otro PDF (vuelve a «Por aprobar») o desmarca la suspensión: vuelve la retención a los recibos sin pagar.
   - **Contabilidad › Suspensiones** (`/contabilidad/suspensiones`): Por aprobar (la más antigua primero), Aprobadas, Rechazadas y
     Todas; cada una con su PDF y los pagos que la esperan.
@@ -159,7 +159,7 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   - Logística recibe el aviso, lo ve en la lista («Avisar retención») y en la orden: retención antes y ahora, neto y el WhatsApp
     escrito (nombra el recibo, no la orden). **«Confirmar envío»** (Logística o Admin, `confirmar_aviso_retencion`) lo cierra; si
     la cifra cambió mientras tanto, la base pide avisar de nuevo. Hasta entonces la base no deja pagar (disparador en
-    `pago_aplicaciones`) y Tesorería ve «Logística debe avisar la nueva retención». Al confirmar, si la orden ya estaba en
+    `pago_aplicaciones`) y Tesorería ve «No pagar: retención nueva sin avisar». Al confirmar, si la orden ya estaba en
     Tesorería, Tesorería recibe «lista para pagar».
   - Corregir tipo, fecha o total del recibo lo registra de nuevo (sin aviso). Un recibo pagado no cambia ni avisa.
 - **Contabilidad › Retenciones** (`/contabilidad/retenciones`, vista `v_recibos_retencion`): los recibos por honorarios vigentes,
