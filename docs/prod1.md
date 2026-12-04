@@ -561,9 +561,9 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   `prod1_items_detraccion`, con su código y la cuenta del Jefe de Contabilidad). Se ensayó antes sobre una copia de producción; al
   aplicarlas ninguna factura se anuló ni salió ninguna orden de Tesorería, y un recibo sin pagar recuperó su retención (queda por
   avisar al proveedor). Pendiente de las personas:
-  - Contabilidad: activar su cuenta con el link; aprobar las 6 suspensiones con PDF; completar el código de ARENA GRUESA y GRAVILLA
-    (quedaron con 10 % en todas las obras; los dos a la vez, porque van juntos en una factura sin pagar); definir la detracción del resto del catálogo («Sin definir», sin detracción); revisar las
-    2 facturas ya pagadas de «Por revisar».
+  - Contabilidad: activó su cuenta y resolvió las 6 suspensiones el 04/12/2026. Falta confirmar el código de ARENA GRUESA y GRAVILLA
+    (009 Arena y piedra, 10 %, puesto ese día por pedido del Admin; ya no queda ningún ítem que lleve sin código); definir la
+    detracción del resto del catálogo («Sin definir», sin detracción); revisar las 2 facturas ya pagadas de «Por revisar».
   - Logística: avisar la retención que volvió; las 47 suspensiones sin PDF ya no aplican hasta que se suba; la OC en cotización que
     junta ARENA GRUESA o GRAVILLA con otros ítems se factura por separado.
   - Por confirmar: si el Admin también aprueba suspensiones e ítems (hoy puede) y si la cuenta contable (clase 9) es obligatoria al
