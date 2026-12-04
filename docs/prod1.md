@@ -151,7 +151,7 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
     fecha y el N° a un proveedor nuevo, pero **no se aplican hasta que se suba su PDF**. Las que ya estaban sin PDF no se borran
     (esos proveedores se pueden seguir editando) y dejan de aplicar. Con un recibo de más de S/ 1,500 sin suspensión aprobada, Nueva
     OS y el detalle de la orden avisan qué falta.
-- **La retención cambia: se avisa al proveedor antes de pagar** (migración `prod1_retenciones_aviso`):
+- **La retención cambia: hay que avisarle al proveedor** (migración `prod1_retenciones_aviso`):
   - `comprobantes.retencion_informada` guarda la retención con la que se registró cada recibo. Si un recibo sin pagar termina con
     otra y ya está resuelta (se aprobó su suspensión, se quitó, o dejó de regir al cambiar de año), queda **por avisar**
     (`v_retencion_por_avisar`, la única regla). Mientras la suspensión esté por aprobar o rechazada todavía no hay aviso.
