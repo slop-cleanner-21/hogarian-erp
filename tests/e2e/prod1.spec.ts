@@ -55,7 +55,8 @@ test.describe("@prod1 @logistica guía de remisión", () => {
     )[0];
     test.skip(!fila, "no hay OC en Tesorería sin guía");
     const page = await abrir("tesoreria", `/tesoreria/pago/${fila[0]}/${fila[1]}`);
-    await expect(page.getByText("Falta la guía de remisión: Logística debe registrarla antes del pago")).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "No pagar" })).toContainText("Falta la guía de remisión: Logística debe registrarla antes del pago");
+    await expect(page.getByRole("status", { name: "Pago detenido" })).toHaveText("No pagar: falta la guía");
   });
 
   test("una OC facturada que requiere guía no se envía a Tesorería hasta que Logística la registra", async ({ abrir }) => {

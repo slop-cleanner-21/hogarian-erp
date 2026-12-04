@@ -2,7 +2,7 @@ import fs from "node:fs";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { borrarArchivos, ROLES, sesionApi, sql, sql1, sqlScript, uidDe } from "./lib";
-import { al_azar, como, escRe, lima, ordenPorPagar } from "./lib-4ta";
+import { al_azar, como, escRe, filaPorPagar, lima, ordenPorPagar } from "./lib-4ta";
 
 // Suspensión de 4ta (migración prod1_suspension_aprobacion): solo con el PDF de la constancia y aprobada por Contabilidad.
 // Por aprobar o rechazada, el recibo va sin retención y la base no deja pagarlo; quitada, vuelve la retención.
@@ -107,9 +107,14 @@ test.describe("@suspension @contabilidad suspensión de 4ta con aprobación de C
 
       // Tesorería la ve, pero no la puede pagar (ni por la base).
       const tes = await abrir("tesoreria", `/tesoreria/pago/${o.obra}/${o.numero}`);
-      await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveText("Suspensión de 4ta por aprobar");
+      await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveText("No pagar: suspensión de 4ta por aprobar");
+      await expect(tes.getByRole("alert").filter({ hasText: "No pagar" })).toContainText("Suspensión de 4ta por aprobar: se podrá pagar cuando Contabilidad la apruebe");
       await expect(tes.getByRole("button", { name: "Aprobar pago" })).toBeDisabled();
       await revisarPantalla(tes);
+      // En la lista ya se ve, antes de abrirla.
+      await expect(await filaPorPagar(tes, o)).toContainText("No pagar: suspensión de 4ta por aprobar");
+      await revisarPantalla(tes);
+      await tes.goto(`/tesoreria/pago/${o.obra}/${o.numero}`);
       expect(() => o.pagar()).toThrow(/está por aprobar/);
 
       // En el link del proveedor, por confirmar.
@@ -133,7 +138,9 @@ test.describe("@suspension @contabilidad suspensión de 4ta con aprobación de C
       expect(o.constancias()).toEqual([["RECHAZADA", "La constancia es de otra persona"]]);
       expect(() => o.pagar()).toThrow(/fue rechazada/);
       await tes.reload();
-      await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveText("Suspensión de 4ta rechazada");
+      await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveText("No pagar: suspensión de 4ta rechazada");
+      await expect(await filaPorPagar(tes, o)).toContainText("No pagar: suspensión de 4ta rechazada");
+      await tes.goto(`/tesoreria/pago/${o.obra}/${o.numero}`);
 
       // Logística ve el motivo en la orden y el PDF rechazado no se puede borrar.
       await log.goto(`/logistica/ordenes/${o.obra}/${o.numero}?tipo=OS`);

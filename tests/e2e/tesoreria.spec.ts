@@ -568,7 +568,7 @@ test.describe("@tesoreria bandejas", () => {
     expect(Math.abs(suma - total), "la suma de las etapas no cuadra con la sección").toBeLessThan(0.01 * esperado.size + 0.01);
   });
 
-  test("Tarjetas: pago parcial con su barra y «Falta guía» en Por pagar", async ({ abrir }) => {
+  test("Tarjetas: pago parcial con su barra y «No pagar: falta la guía» en Por pagar", async ({ abrir }) => {
     const page = await abrir("tesoreria", "/tesoreria?empresa=todas&area=log&est=pend");
     await page.context().addCookies([{ name: "prod1_diseno_pagos", value: "tarjetas", url: new URL(page.url()).origin }]);
     await page.reload();
@@ -578,7 +578,7 @@ test.describe("@tesoreria bandejas", () => {
                                      from v_por_pagar where estado = 'PENDIENTE' and doc = 'OC'`)[0].map(Number);
     const n = await tarjetas.count();
     test.skip(n < Number(sql1("select count(*) from v_por_pagar where estado = 'PENDIENTE' and doc = 'OC'")), "Por pagar tiene más de una página");
-    await expect(tarjetas.filter({ hasText: "Falta guía" })).toHaveCount(faltan);
+    await expect(tarjetas.filter({ hasText: "No pagar: falta la guía" })).toHaveCount(faltan);
     await expect(tarjetas.filter({ hasText: /^.*Pagado S\/ [\d,.]+ de S\/ [\d,.]+/ })).toHaveCount(parciales);
   });
 

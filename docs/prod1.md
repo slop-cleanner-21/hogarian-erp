@@ -235,6 +235,10 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   todas a 360 px (Borrador, Cotizando, Facturar, Guía en OC o Contrato en OS, Tesorería, Pagada / Enviada, Recibida (las del
   Excel y el MVP), Anulada, Todas). En «Guía» / «Contrato» (facturadas) cada fila dice lo que falta: «Subir guía» o
   «Firmar contrato».
+- **Lo que no se debe pagar lo dice:** con la guía faltante, una suspensión de 4ta por aprobar o rechazada, o una nueva retención
+  sin avisar, la base rechaza el pago y Tesorería ve **«No pagar»** con el motivo: en la lista «Por pagar» (en todos los diseños,
+  antes de que alguien haga la transferencia), arriba de la orden y junto al botón, que queda deshabilitado
+  (`src/lib/no-pagar.ts`).
 - **Pago completo:** Tesorería paga siempre la orden entera (todo su saldo): el monto viene fijo y
   `pagar_documento` rechaza un pago parcial. Una orden vieja con pago parcial se paga por lo que le falta.
   El total de la orden muestra la detracción y la retención (Logística y Tesorería), para que lo pagado

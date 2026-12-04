@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { sql, sql1, sqlScript, uidDe } from "./lib";
 
 // Ayudas de las pruebas de la retención de 4ta (suspensión y retenciones).
@@ -61,6 +62,12 @@ export function ordenPorPagar() {
            delete from partidas where obra_id = ${obra}; delete from obra_etapas where obra_id = ${obra}; delete from obras where id = ${obra};
            delete from proveedores where id = ${prov};`),
   };
+}
+
+/** La fila de la orden en «Por pagar» de Tesorería. */
+export async function filaPorPagar(page: Page, o: { ruc: string; obra: string; numero: string }) {
+  await page.goto(`/tesoreria?empresa=todas&doc=OS&q=${o.ruc}`);
+  return page.locator(`main a[href*="/tesoreria/pago/${o.obra}/${o.numero}"]`).first();
 }
 
 /** La constancia puesta directo en la base (sin usuario no exige el archivo): deja una por aprobar. */

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { MarcaValorizacion } from "@/components/marca-valorizacion";
 import { valorizaciones } from "@/lib/valorizacion";
+import { ordenesDetenidas4ta } from "@/lib/avisos-retencion";
+import { motivosNoPagar, textoNoPagar } from "@/lib/no-pagar";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { SearchBox, Tabs, VerMas } from "@/components/list-controls";
@@ -84,6 +86,9 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
     empresaId && est === "pend" ? supabase.from("rechazos").select("obra_id, numero").not("reenviado_at", "is", null) : null;
   const valorizacionesP = valorizaciones();
   valorizacionesP.catch(() => {});
+  // Por pagar: las que no se deben pagar lo dicen en la lista, antes de que alguien haga la transferencia.
+  const detenidasP = est === "pend" ? ordenesDetenidas4ta() : null;
+  detenidasP?.catch(() => {});
 
   const [{ data: empresas }, { data: obras }, { data: proveedores }, { data: etapas }] = await catalogosP;
   const empresa = todasEmpresas
@@ -305,6 +310,21 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
   const conVal = await valorizacionesP;
   const val = (f: Fila) => (f.doc === "OP" ? undefined : conVal.get(`${f.obra_id}-${f.numero}`));
   const motivo = (f: Fila) => (f as { motivo?: string | null }).motivo ?? "Sin motivo";
+  const detenidas = detenidasP ? await detenidasP : null;
+  const impide = (f: Fila) => {
+    if (!detenidas || f.doc === "OP") return [];
+    const k = `${f.obra_id}-${f.numero}`;
+    return motivosNoPagar(f.falta_guia === true, detenidas.suspension.get(k) ?? null, detenidas.porAvisar.has(k));
+  };
+  const NoPagar = ({ f, className }: { f: Fila; className?: string }) => {
+    const m = impide(f);
+    return m.length ? (
+      <span className={cn("flex items-start gap-1.5 rounded-field bg-danger-bg px-2.5 py-1.5 text-[14px] font-semibold leading-snug text-danger", className)}>
+        <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0" />
+        <span>{textoNoPagar(m)}</span>
+      </span>
+    ) : null;
+  };
 
   // Con una obra elegida arriba, repetirla en cada fila sobra.
   const conObra = !fObra;
@@ -324,13 +344,12 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
         {mostrarObra ? <span className="truncate text-sm text-ink-3">{f.obra}</span> : <span />}
         {rechazos ? (
           <span />
-        ) : est === "pend" && f.falta_guia ? (
-          <span className="text-right text-sm font-semibold text-warn">Falta guía</span>
         ) : est === "pend" && Number(f.pagado) > 0 ? (
           <span className="num text-right text-sm text-ink-3">de {soles(f.total)}</span>
         ) : (
           <span />
         )}
+        <NoPagar f={f} className="col-span-2 mt-1.5" />
         {rechazos && (
           <span className="col-span-2 mt-1.5 rounded-field bg-danger/10 px-3 py-2 text-[15px] text-danger">{motivo(f)}</span>
         )}
@@ -350,11 +369,9 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
         <span className="truncate text-[15px]">{texto}</span>
         <span className="num flex items-center justify-end gap-1 text-right text-[16px] font-semibold">
           <IconoReenviada f={f} />
-          {est === "pend" && f.falta_guia && (
-            <TriangleAlert size={15} role="img" aria-label="Falta guía" className="shrink-0 text-warn" />
-          )}
           {monto(f)}
         </span>
+        <NoPagar f={f} className="col-span-3 mt-1" />
         {rechazos && <span className="col-span-3 truncate text-[14px] text-danger">{motivo(f)}</span>}
       </Link>
     </li>
@@ -388,9 +405,7 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
               </span>
             </span>
           )}
-          {est === "pend" && f.falta_guia && (
-            <span className="self-start rounded-full bg-warn-bg px-2.5 py-0.5 text-sm font-semibold text-warn">Falta guía</span>
-          )}
+          <NoPagar f={f} />
           {reenviada(f) && <span className="self-start rounded-full bg-ok-bg px-2.5 py-0.5 text-sm font-semibold text-ok">Reenviada</span>}
           {rechazos && <span className="rounded-field bg-danger/10 px-3 py-2 text-[15px] text-danger">{motivo(f)}</span>}
         </Link>
@@ -432,13 +447,11 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
                       <span className="truncate text-[15px]">{f.proveedor}</span>
                       <span className="num flex items-center justify-end gap-1 text-right text-[16px] font-semibold">
                         <IconoReenviada f={f} />
-                        {est === "pend" && f.falta_guia && (
-                          <TriangleAlert size={15} role="img" aria-label="Falta guía" className="shrink-0 text-warn" />
-                        )}
                         {rechazos ? fecha(f.fecha) : soles(enEtapa.get(`${k}|${e}`) ?? 0)}
                       </span>
                       <span className="num col-span-2 truncate text-[13px] text-ink-3">{rechazos ? motivo(f) : fecha(f.fecha)}</span>
                       <span className="num text-right text-[13px] text-ink-3">{varias && !rechazos ? `de ${monto(f)}` : ""}</span>
+                      <NoPagar f={f} className="col-span-3 mt-1" />
                     </Link>
                   </li>
                 );
@@ -512,10 +525,11 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
                 <span className="block truncate">{f.proveedor}</span>
                 <MarcaValorizacion n={val(f)} className="ml-0 block" />
               </span>
-              <span className={cn("num flex items-center justify-end gap-1 text-right font-semibold", est === "pend" && f.falta_guia && "text-warn")}>
+              <span className={cn("num flex items-center justify-end gap-1 text-right font-semibold", impide(f).length > 0 && "text-danger")}>
                 <IconoReenviada f={f} />
                 {monto(f)}
               </span>
+              <NoPagar f={f} className="col-span-3 mt-1" />
             </Link>
           </li>
         ))}
@@ -534,12 +548,9 @@ export default async function PagosPage({ searchParams }: PageProps<"/tesoreria"
             <span className="line-clamp-2 text-[14px] leading-snug">{f.proveedor}</span>
             <span className="mt-auto flex items-center justify-between gap-1 text-[13px] text-ink-3">
               <span className="num">{rechazos ? "" : fecha(f.fecha)}</span>
-              {est === "pend" && f.falta_guia ? (
-                <span className="font-semibold text-warn">Falta guía</span>
-              ) : (
-                reenviada(f) && <span className="font-semibold text-ok">Reenviada</span>
-              )}
+              {reenviada(f) && <span className="font-semibold text-ok">Reenviada</span>}
             </span>
+            <NoPagar f={f} className="mt-1" />
           </Link>
         </li>
       ))}

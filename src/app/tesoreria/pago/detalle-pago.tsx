@@ -1,7 +1,8 @@
 "use client";
 
 import { MarcaAdicional } from "@/components/marca-adicional";
-import { Camera, ChevronDown, ExternalLink, FileText, X } from "lucide-react";
+import { Camera, ChevronDown, ExternalLink, FileText, TriangleAlert, X } from "lucide-react";
+import { textoNoPagar, type Motivo } from "@/lib/no-pagar";
 import { CORRECCION_LABEL, HistorialRechazos, type Correccion, type RechazoVer } from "@/components/historial-rechazos";
 import { Plegable } from "@/components/plegable";
 import { OrdenesPartida } from "@/components/presupuesto-obra";
@@ -106,8 +107,7 @@ export function DetallePago({
   pantallaDiseno = "orden-tesoreria",
   entregas,
   contexto,
-  bloqueo = null,
-  pagoDetenido = null,
+  motivos = [],
 }: {
   titulo: string;
   /** Etiqueta, valor y si se puede copiar (datos para hacer la transferencia). */
@@ -127,10 +127,8 @@ export function DetallePago({
   destino: Destino;
   bancoDefault: string | null;
   carpetaVoucher: string;
-  /** Motivo por el que aún no se puede aprobar el pago (p. ej. falta la guía). */
-  bloqueo?: string | null;
-  /** En pocas palabras, junto al botón (suspensión de 4ta por aprobar o rechazada). */
-  pagoDetenido?: string | null;
+  /** Por qué no se debe pagar (falta la guía, suspensión de 4ta sin aprobar…): con alguno, no se puede. */
+  motivos?: Motivo[];
   /** Entregas con fotos de la orden (solo lectura). */
   entregas?: React.ReactNode;
   /** La orden dentro del presupuesto de la obra (obra, etapas e ítems). */
@@ -149,6 +147,7 @@ export function DetallePago({
   const pwa = useEsPwa();
   const router = useRouter();
   const pendiente = saldo > 0.005;
+  const detenido = motivos.length > 0;
   // Lo que no se le paga al proveedor (lo retiene o lo deposita aparte): de los comprobantes.
   const detraccion = comprobantes.reduce((a, c) => a + Number(c.detraccion ?? 0), 0);
   const retencion = comprobantes.reduce((a, c) => a + Number(c.retencion ?? 0), 0);
@@ -234,6 +233,18 @@ export function DetallePago({
     <>
       <TopBar title={titulo} back={volverA} right={<SelectorDiseno pantalla={pantallaDiseno} tipo="items" actual={diseno} />} />
       <main className={cn("mx-auto flex max-w-2xl flex-col gap-3 px-4 pt-3", pendiente ? "pb-28" : "pb-10")}>
+        {detenido && pendiente && (
+          <div role="alert" className="flex flex-col gap-1.5 rounded-panel bg-danger-bg px-4 py-3 text-danger">
+            <p className="rotulo flex items-center gap-2 text-[28px] font-semibold leading-none">
+              <TriangleAlert size={24} aria-hidden className="shrink-0" /> No pagar
+            </p>
+            {motivos.map((m) => (
+              <p key={m.largo} className="font-semibold">
+                {m.largo}
+              </p>
+            ))}
+          </div>
+        )}
         <section className="rounded-panel bg-surface px-4 py-1">
           {datos.map(([k, v, copiable]) =>
             copiable ? (
@@ -481,14 +492,9 @@ export function DetallePago({
           </Lista>
         )}
 
-        {bloqueo && pendiente && (
-          <p role="alert" className="rounded-panel bg-warn-bg px-4 py-3 font-semibold text-warn">
-            {bloqueo}
-          </p>
-        )}
         {pendiente && (
-          // Con un bloqueo (p. ej. falta la guía) no se puede llenar el pago.
-          <fieldset disabled={!!bloqueo} className="m-0 flex min-w-0 flex-col gap-4 rounded-panel border-0 bg-surface p-4">
+          // Si no se debe pagar, tampoco se llena el pago.
+          <fieldset disabled={detenido} className="m-0 flex min-w-0 flex-col gap-4 rounded-panel border-0 bg-surface p-4">
             <div className="grid grid-cols-2 gap-3">
               <Field label="Monto">
                 <Input value={soles(saldo)} readOnly aria-readonly className="num text-right" />
@@ -581,19 +587,19 @@ export function DetallePago({
       {pendiente && (
         <ActionBar
           arriba={
-            pagoDetenido ? (
-              <p role="status" aria-label="Pago detenido" className="rounded-field bg-warn-bg px-3 py-2 text-[15px] font-medium text-warn">
-                {pagoDetenido}
+            detenido ? (
+              <p role="status" aria-label="Pago detenido" className="rounded-field bg-danger-bg px-3 py-2 text-[15px] font-semibold text-danger">
+                {textoNoPagar(motivos)}
               </p>
             ) : (
-              !bloqueo && <Faltan items={[!banco && "banco", operacion.trim() === "" && "N° de operación", vouchers.length === 0 && "voucher"]} />
+              <Faltan items={[!banco && "banco", operacion.trim() === "" && "N° de operación", vouchers.length === 0 && "voucher"]} />
             )
           }
         >
           <Button variant="secondary" disabled={pending} onClick={() => setRechazar(true)}>
             Rechazar
           </Button>
-          <Button className="flex-1" disabled={!listo || pending || !!bloqueo} onClick={() => setConfirmar(true)}>
+          <Button className="flex-1" disabled={!listo || pending || detenido} onClick={() => setConfirmar(true)}>
             Aprobar pago
           </Button>
         </ActionBar>

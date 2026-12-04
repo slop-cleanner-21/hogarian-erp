@@ -10,7 +10,7 @@ import { cookieDiseno, leerDisenoItems } from "@/lib/diseno";
 import { cargarEntregas } from "@/lib/entregas";
 import { fecha } from "@/lib/format";
 import { pagosDeOrden } from "@/lib/pagos-orden";
-import { AVISAR_RETENCION, motivoSinPago } from "@/lib/retencion";
+import { motivosNoPagar } from "@/lib/no-pagar";
 import { rechazosDeOrden } from "@/lib/rechazos";
 import { todas } from "@/lib/paginar";
 import { urlPublica } from "@/lib/supabase/config";
@@ -130,7 +130,6 @@ export async function vistaOrden(
     // También: una retención que cambió y Logística aún no se la avisó al proveedor.
     avisosRetencionDe(obraId, numero),
   ]);
-  const sinPago4ta = bloqueo4ta?.[0] ? motivoSinPago(bloqueo4ta[0].estado) : avisosRetencion.length ? `${AVISAR_RETENCION}: lo hace Logística` : null;
   const historicos = new Set((compHist ?? []).map((c) => c.id));
 
   // Precios de otras órdenes del mismo ítem (la actual no cuenta para comparar).
@@ -218,16 +217,8 @@ export async function vistaOrden(
     // En la consulta no se paga: sin saldo, no hay formulario ni acciones.
     saldo: modo === "tesoreria" && doc?.estado === "PENDIENTE" ? Number(doc.saldo) : 0,
     pagos,
-    bloqueo:
-      modo !== "tesoreria" ? null : doc?.falta_guia ? "Falta la guía de remisión: Logística debe registrarla antes del pago" : sinPago4ta,
-    pagoDetenido:
-      modo !== "tesoreria"
-        ? null
-        : bloqueo4ta?.[0]
-          ? `Suspensión de 4ta ${bloqueo4ta[0].estado === "RECHAZADA" ? "rechazada" : "por aprobar"}`
-          : avisosRetencion.length
-            ? "Logística debe avisar la nueva retención"
-            : null,
+    // Lo que impide pagarla (la base también lo rechaza); en la consulta no se paga.
+    motivos: modo === "tesoreria" ? motivosNoPagar(doc?.falta_guia === true, bloqueo4ta?.[0]?.estado ?? null, avisosRetencion.length > 0) : [],
     entregas: (entregas || extraEntregas) && (
       <>
         {entregas && <Entregas obraId={obraId} numero={numero} lineas={entregas.lineas} entregas={entregas.entregas} />}

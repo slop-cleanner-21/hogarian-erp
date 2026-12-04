@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 import { sql, sql1, uidDe } from "./lib";
-import { aprobarConstancia, como, lima, ordenPorPagar, ponerConstancia } from "./lib-4ta";
+import { aprobarConstancia, como, filaPorPagar, lima, ordenPorPagar, ponerConstancia } from "./lib-4ta";
 
 // Retenciones de 4ta (migración prod1_retenciones_aviso): si la de un recibo cambia, el pago espera a que Logística se lo
 // avise al proveedor; y la lista de Contabilidad con lo que va sin retención sin una suspensión aprobada.
@@ -60,8 +60,19 @@ test.describe("@retenciones @contabilidad la retención de 4ta cambia: aviso al 
       aprobarConstancia(o.prov);
 
       const tes = await abrir("tesoreria", `/tesoreria/pago/${o.obra}/${o.numero}`);
-      await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveText("Logística debe avisar la nueva retención");
+      await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveText("No pagar: retención nueva sin avisar");
+      await expect(tes.getByRole("alert").filter({ hasText: "No pagar" })).toContainText("lo hace Logística");
       await expect(tes.getByRole("button", { name: "Aprobar pago" })).toBeDisabled();
+      await revisarPantalla(tes);
+      // En todos los diseños de la lista de pagos.
+      const origen = new URL(tes.url()).origin;
+      for (const diseno of ["lista", "compacta", "tarjetas", "tabla", "mosaico", "obra", "proveedor", "fecha", "etapa", "empresa", "monto"]) {
+        await tes.context().addCookies([{ name: "prod1_diseno_pagos", value: diseno, url: origen }]);
+        await expect(await filaPorPagar(tes, o), diseno).toContainText("No pagar: retención nueva sin avisar");
+        await revisarPantalla(tes);
+      }
+      await tes.context().clearCookies({ name: "prod1_diseno_pagos" });
+      await tes.goto(`/tesoreria/pago/${o.obra}/${o.numero}`);
 
       const log = await abrir("logistica", `/logistica?tipo=OS&tab=todas&q=${encodeURIComponent(o.razon)}`);
       await expect(log.locator("main")).toContainText("Avisar retención");
@@ -90,6 +101,10 @@ test.describe("@retenciones @contabilidad la retención de 4ta cambia: aviso al 
       expect(avisos(o, "TESORERIA", "POR_PAGAR")).toBe("1");
       await tes.reload();
       await expect(tes.getByRole("status", { name: "Pago detenido" })).toHaveCount(0);
+      await expect(tes.getByText(/No pagar/)).toHaveCount(0);
+      const fila = await filaPorPagar(tes, o);
+      await expect(fila).toBeVisible();
+      await expect(fila).not.toContainText("No pagar");
       expect(o.pagar()).toEqual(["t"]);
     } finally {
       o.borrar();
