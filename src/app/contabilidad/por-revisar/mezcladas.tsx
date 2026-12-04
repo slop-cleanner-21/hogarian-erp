@@ -39,7 +39,9 @@ export function ListaMezcladas({ ordenes }: { ordenes: Mezclada[] }) {
             </Link>
             <h2 className="font-semibold [overflow-wrap:anywhere]">{o.proveedor}</h2>
             <p className="num text-sm text-ink-3">
-              {ESTADO_LABEL[o.estado]} · {soles(o.total)}
+              {ESTADO_LABEL[o.estado]}
+              {/* En cotización todavía no hay precios. */}
+              {o.total > 0 ? ` · ${soles(o.total)}` : " · Sin precios"}
               {o.historico && " · Histórica"}
             </p>
           </div>
@@ -55,7 +57,7 @@ export function ListaMezcladas({ ordenes }: { ordenes: Mezclada[] }) {
               <li key={`${g.lleva}-${g.codigo}-${g.pct}`}>
                 <p className="num flex justify-between gap-3 font-semibold">
                   <span>{textoDetraccion(g)}</span>
-                  <span className="shrink-0">{soles(g.monto)}</span>
+                  {o.total > 0 && <span className="shrink-0">{soles(g.monto)}</span>}
                 </p>
                 <ul className="text-sm leading-snug text-ink-3">
                   {g.items.map((i, k) => (
