@@ -173,9 +173,13 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
 - **Detracción** (SPOT; migración `prod1_items_detraccion`, `src/lib/detraccion.ts`): la define **Contabilidad en el ítem**, para
   todas las obras: «Lleva» (código SPOT y %), «No lleva» o **sin definir** (los que ya estaban; cuenta como que no lleva). Dos ítems
   con el mismo código tienen siempre el mismo %: al cambiarlo en uno cambia en todos. Solo la llevan las facturas (OC y OS) de **más**
-  de S/ 700 (700 exactos no; el mínimo lo sigue poniendo Gerencia en Obras); un recibo por honorarios nunca. **Va al sol** (de .50
+  de S/ 700 (700 exactos no; el mínimo lo sigue poniendo Gerencia en Obras; transporte de bienes, abajo); un recibo por honorarios nunca. **Va al sol** (de .50
   para arriba sube). La base la hace cumplir: si no corresponde no acepta ninguna; si corresponde, no puede ser 0 (Logística puede
   ajustar el monto al de la factura). Gerencia ya no marca detracciones por obra: la tabla `detracciones` queda solo como historia.
+  - **Transporte de bienes (027)** (migración `prod1_detraccion_transporte`): una factura cuyas líneas son **todas 027** lleva
+    detracción desde **más de S/ 400** (R.S. 073-2006/SUNAT, art. 2.1; su comprobante no puede incluir otras operaciones). Una que
+    junta flete con otra cosa sigue el mínimo de Obras. El valor referencial (D.S. 020-2021-MTC), cuando es mayor que el importe,
+    no se calcula: Logística puede ajustar el monto.
   - **No se mezcla al crear la orden:** una orden nueva lleva **un solo código, o ninguno** (los que no llevan y los sin definir van
     juntos), sea cual sea su comprobante. En Nueva OC / OS los incompatibles se desactivan («Tiene otro código de detracción: va en
     otra orden») y la base lo rechaza, diciendo qué ítem tiene que definir Contabilidad. Una factura tampoco junta **órdenes
@@ -185,7 +189,7 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
     detracción se calcula por línea (cada parte con su %, sobre el total de la factura). Contabilidad las ve en
     **Por revisar › Mezcladas** (vista `v_ordenes_mezcladas`): cada orden con su factura o recibo y sus ítems por detracción, con su
     monto; primero las que pueden llevar detracción y, entre ellas, las hechas en la app y las que faltan pagar. Es solo para verlas. Las históricas ya pagadas no entran.
-  - **Cuando Contabilidad define, cambia o quita** una detracción, cada factura vigente de más de S/ 700 sigue su caso (siempre se
+  - **Cuando Contabilidad define, cambia o quita** una detracción, cada factura vigente de más de S/ 700 (de más de S/ 400 si es solo de transporte) sigue su caso (siempre se
     avisa a Logística):
 
     | La factura | Qué pasa |
@@ -203,8 +207,7 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
     de obra → 030 · 4 %; materiales → sin detracción, salvo arena y piedra 009, madera 008 y yeso o cal 039; alquileres 019, acarreos
     021, guardianía y limpieza 022, fletes 027…), con los % de la orientación de SUNAT (`CODIGOS_SPOT`) o el que el código ya tenga.
     Lo que no deja claro si es venta o servicio queda **sin sugerencia**. No define nada: se ve en la lista y en el filtro
-    «Sugerencia», y llega lleno a la hoja «Detracción» (si lo marcado comparte sugerencia) y al aprobar un pedido. Los fletes (027)
-    se detraen en SUNAT desde S/ 400; la app aplica el mínimo de S/ 700 a todos.
+    «Sugerencia», y llega lleno a la hoja «Detracción» (si lo marcado comparte sugerencia) y al aprobar un pedido.
   - **Plantilla de Excel** (Contabilidad › Ítems, «Sin definir» y «Todos»; `src/lib/plantilla-items.ts`; migración
     `prod1_detraccion_lote`): «Plantilla Excel» baja lo que se ve con sus filtros, lleno con lo definido o lo sugerido (SI / NO,
     código y, solo si es distinto, %); una fila en blanco no cambia nada. «Cargar Excel» primero muestra qué cambiaría, por grupo.

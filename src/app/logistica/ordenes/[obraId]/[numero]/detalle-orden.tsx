@@ -1225,7 +1225,10 @@ function ComprobanteSheet({
     tipo === "FACTURA"
       ? detraccionSugerida(
           totalNum,
-          elegidas.map((i) => ({ parcial: Number(i.parcial ?? 0), pct: detracciones[i.item_id ?? -1]?.pct ?? 0 })),
+          elegidas.map((i) => {
+            const d = detracciones[i.item_id ?? -1];
+            return { parcial: Number(i.parcial ?? 0), pct: d?.pct ?? 0, codigo: d?.codigo ?? null };
+          }),
           detraccionMinimo,
         )
       : 0;

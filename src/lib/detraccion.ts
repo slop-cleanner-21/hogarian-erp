@@ -54,10 +54,15 @@ export function textoDetraccion(d: DetraccionItem = SIN_DEFINIR) {
 /** Falta que Contabilidad la defina o complete su código. */
 export const porDefinir = (d: DetraccionItem) => d.lleva === null || (d.lleva && !d.codigo);
 
+/** Transporte de bienes por vía terrestre: SUNAT lo detrae desde más de S/ 400. */
+const TRANSPORTE = { codigo: "027", minimo: 400 };
+
 /** Detracción de una factura, al sol (de .50 para arriba sube): la misma cuenta que fn_detraccion_sugerida. */
-export function detraccionSugerida(total: number, lineas: { parcial: number; pct: number }[], minimo: number) {
+export function detraccionSugerida(total: number, lineas: { parcial: number; pct: number; codigo: string | null }[], minimo: number) {
   const suma = lineas.reduce((a, l) => a + l.parcial, 0);
-  if (!(total > minimo) || !(suma > 0)) return 0;
+  // Una factura solo de transporte usa su mínimo.
+  const desde = lineas.every((l) => l.codigo === TRANSPORTE.codigo) ? Math.min(TRANSPORTE.minimo, minimo) : minimo;
+  if (!(total > desde) || !(suma > 0)) return 0;
   const bruta = (total * lineas.reduce((a, l) => a + l.parcial * l.pct, 0)) / 100 / suma;
   // El margen absorbe el error de los decimales binarios (127.4999999… es 127.50).
   return Math.floor(bruta + 0.5 + 1e-7);

@@ -28,6 +28,51 @@ test.describe("@detraccion la detracción por ítem", () => {
     }
   });
 
+  test("una factura solo de transporte de bienes (027) la lleva desde más de S/ 400; con otra cosa, desde el mínimo", () => {
+    const flete = { codigo: "027", pct: 4 };
+    const det = (o: ReturnType<typeof armarOrden>, total: number) =>
+      como("LOGISTICA", `${o.factura(total)}; select detraccion from comprobantes where proveedor_id = ${o.prov}`).at(-1)?.[0];
+    const solo = armarOrden([flete, flete]);
+    const conOtro = armarOrden([flete, null]);
+    const otroCodigo = armarOrden([{ codigo: "038", pct: 4 }]);
+    try {
+      expect(det(solo, 400)).toBe("0.00");
+      expect(det(solo, 500)).toBe("20.00");
+      expect(det(conOtro, 600)).toBe("0.00");
+      expect(det(conOtro, 800)).toBe("16.00");
+      expect(det(otroCodigo, 600)).toBe("0.00");
+    } finally {
+      solo.borrar();
+      conOtro.borrar();
+      otroCodigo.borrar();
+    }
+  });
+
+  test("al definir el 027 se recalcula la factura de transporte de S/ 500; otro código no mira las de hasta el mínimo", () => {
+    const flete = armarOrden([null]);
+    const otra = armarOrden([null, null]);
+    try {
+      const facturar = (o: ReturnType<typeof armarOrden>) => {
+        const id = hacer("LOGISTICA", o.factura(500))[0][0];
+        hacer("LOGISTICA", `select enviar_si_lista(${o.obra}, '${o.numero}')`);
+        return id;
+      };
+      const f = facturar(flete);
+      hacer("CONTABILIDAD", confirmado(flete.items, "027", 4));
+      expect(flete.estado()).toBe("FACTURADA");
+      expect(flete.comprobante(f)).toEqual(["20.00", "f"]);
+      expect(sql(`select anterior, nueva from detraccion_revisiones where comprobante_id = ${f}`)).toEqual([["0.00", "20.00"]]);
+      const g = facturar(otra);
+      otra.pagar();
+      hacer("CONTABILIDAD", definir([otra.items[0]], "038", 4));
+      expect(otra.comprobante(g)).toEqual(["0.00", "f"]);
+      expect(sql1(`select count(*) from detraccion_alertas where comprobante_id = ${g}`)).toBe("0");
+    } finally {
+      flete.borrar();
+      otra.borrar();
+    }
+  });
+
   test("una orden nueva lleva un solo código, o ninguno; una que ya mezcla se factura junta", () => {
     const o = armarOrden([{ codigo: "008", pct: 4 }, null, false]);
     try {
