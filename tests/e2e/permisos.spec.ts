@@ -159,6 +159,7 @@ const RPC: Record<string, string> = {
   guardar_precios: "LOG",
   guardar_retenciones: "GER",
   definir_detraccion: "CON",
+  definir_detraccion_lote: "CON",
   poner_cuenta_items: "CON",
   confirmar_detraccion: "LOG",
   devolver_factura_por_detraccion: "LOG",

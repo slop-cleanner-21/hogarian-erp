@@ -43,7 +43,7 @@ type Fila = Record<string, string>;
 const FILAS = { items: [3, 2088], proveedores: [4, 503], obras: [12, 61], partidas: [4, 10003], lineas: [4, 15954] } as const;
 
 const escapar = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const desescapar = (s: string) =>
+export const desescapar = (s: string) =>
   s
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
@@ -63,7 +63,7 @@ const numCol = (c: string) => [...c].reduce((n, l) => n * 26 + l.charCodeAt(0) -
 /** Días desde 1899-12-30: la fecha de Excel. */
 const serial = (fecha: string) => Math.round((Date.parse(`${fecha.slice(0, 10)}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 864e5);
 
-function textosCompartidos(xml: string) {
+export function textosCompartidos(xml: string) {
   const textos: string[] = [];
   for (const si of xml.matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)) {
     textos.push([...(si[1] ?? "").matchAll(/<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g)].map((t) => desescapar(t[1] ?? "")).join(""));
@@ -76,7 +76,7 @@ const CELDA = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
 const atributo = (attrs: string, nombre: string) => new RegExp(`\\b${nombre}="([^"]*)"`).exec(attrs)?.[1];
 
 /** Las columnas pedidas de cada fila: el valor que se ve (también el resultado guardado de una fórmula). */
-function leerHoja(xml: string, columnas: string, compartidos: string[]) {
+export function leerHoja(xml: string, columnas: string, compartidos: string[]) {
   const filas = new Map<number, Fila>();
   for (const f of xml.matchAll(FILA)) {
     if (!f[2]) continue;
@@ -99,7 +99,7 @@ function leerHoja(xml: string, columnas: string, compartidos: string[]) {
   return filas;
 }
 
-function celdaXml(ref: string, estilo: string | undefined, valor: Celda) {
+export function celdaXml(ref: string, estilo: string | undefined, valor: Celda) {
   const s = estilo ? ` s="${estilo}"` : "";
   if (valor === null || valor === "") return `<c r="${ref}"${s}/>`;
   if (typeof valor === "number") return `<c r="${ref}"${s}><v>${valor}</v></c>`;

@@ -9,17 +9,28 @@ import { SearchSelect } from "@/components/ui/search-select";
 import { Sheet } from "@/components/ui/sheet";
 import { porDefinir, textoDetraccion, type DetraccionItem } from "@/lib/detraccion";
 import { cn } from "@/lib/format";
+import { claveSugerencia, textoSugerencia } from "@/lib/sugerencia-detraccion";
 import { definirDetraccion, ponerCuenta } from "./actions";
-import { CamposDetraccion, ConfirmarCambios, datosDetraccion, DETRACCION_VACIA, faltaDetraccion, type CodigosEnUso } from "./campos";
+import { CamposDetraccion, ConfirmarCambios, datosDetraccion, detraccionSugerida, faltaDetraccion, type CodigosEnUso } from "./campos";
 import { opcionesCuenta, type Cuenta } from "./pedidos";
 
-export type FichaItem = { id: number; descripcion: string; unidad: string | null; rubro: string; cuenta: string | null; detraccion: DetraccionItem };
+export type FichaItem = {
+  id: number;
+  descripcion: string;
+  unidad: string | null;
+  rubro: string;
+  cuenta: string | null;
+  detraccion: DetraccionItem;
+  /** Solo en los sin definir. */
+  sugerida: DetraccionItem | null;
+};
 
 /** El catálogo de Contabilidad: se marcan uno o varios ítems y se les pone la detracción o la cuenta contable. */
 export function Catalogo({
   items,
   filtrados,
   nombres,
+  sugeridas,
   cuentas,
   enUso,
 }: {
@@ -27,6 +38,7 @@ export function Catalogo({
   /** Todos los que pasan el filtro, también los que aún no se ven. */
   filtrados: number[];
   nombres: Record<number, string>;
+  sugeridas: Record<number, DetraccionItem>;
   cuentas: Cuenta[];
   enUso: CodigosEnUso;
 }) {
@@ -74,6 +86,7 @@ export function Catalogo({
                 <span className={cn("num block text-sm", porDefinir(i.detraccion) ? "font-semibold text-warn" : "text-ink-2")}>
                   {textoDetraccion(i.detraccion)}
                 </span>
+                {i.sugerida && <span className="num block text-sm text-primary">Sugerido: {textoSugerencia(i.sugerida)}</span>}
                 <span className="num block text-sm text-ink-3">{i.cuenta ? `Cuenta ${i.cuenta}` : "Sin cuenta"}</span>
               </span>
             </label>
@@ -106,6 +119,7 @@ export function Catalogo({
           que={hoja}
           ids={[...sel]}
           nombres={nombres}
+          sugeridas={sugeridas}
           cuentas={cuentas}
           enUso={enUso}
           onClose={() => setHoja(null)}
@@ -123,6 +137,7 @@ function PonerSheet({
   que,
   ids,
   nombres,
+  sugeridas,
   cuentas,
   enUso,
   onClose,
@@ -131,13 +146,16 @@ function PonerSheet({
   que: "detraccion" | "cuenta";
   ids: number[];
   nombres: Record<number, string>;
+  sugeridas: Record<number, DetraccionItem>;
   cuentas: Cuenta[];
   enUso: CodigosEnUso;
   onClose: () => void;
   onListo: () => void;
 }) {
   const router = useRouter();
-  const [det, setDet] = useState(DETRACCION_VACIA);
+  // La sugerencia, si es la misma para todo lo marcado.
+  const [sugerida] = useState(() => (new Set(ids.map((id) => claveSugerencia(sugeridas[id] ?? null))).size === 1 ? (sugeridas[ids[0]] ?? null) : null));
+  const [det, setDet] = useState(() => detraccionSugerida(sugerida));
   const [cuenta, setCuenta] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cambios, setCambios] = useState<string | null>(null);
@@ -181,7 +199,10 @@ function PonerSheet({
               <SearchSelect label="Cuenta contable" value={cuenta} onChange={setCuenta} multilinea options={opcionesCuenta(cuentas)} />
             </Field>
           ) : (
-            <CamposDetraccion valor={det} onChange={setDet} enUso={enUso} />
+            <>
+              {sugerida && <p className="num font-semibold text-primary">Sugerido: {textoSugerencia(sugerida)}</p>}
+              <CamposDetraccion valor={det} onChange={setDet} enUso={enUso} />
+            </>
           )}
           {error && (
             <p role="alert" className="text-danger">

@@ -3,8 +3,9 @@
 import { Confirm } from "@/components/ui/confirm";
 import { Field, NumberInput } from "@/components/ui/field";
 import { SearchSelect } from "@/components/ui/search-select";
-import { CODIGOS_SPOT } from "@/lib/detraccion";
+import { CODIGOS_SPOT, type DetraccionItem } from "@/lib/detraccion";
 import { cn } from "@/lib/format";
+import { pctDeCodigo } from "@/lib/sugerencia-detraccion";
 
 export type Detraccion = { lleva: boolean | null; codigo: string | null; pct: string };
 
@@ -12,6 +13,10 @@ export type Detraccion = { lleva: boolean | null; codigo: string | null; pct: st
 export type CodigosEnUso = Record<string, { pct: number; items: number }>;
 
 export const DETRACCION_VACIA: Detraccion = { lleva: null, codigo: null, pct: "" };
+
+/** Los campos ya llenos con lo sugerido: se guarda solo si Contabilidad lo acepta. */
+export const detraccionSugerida = (s: DetraccionItem | null | undefined): Detraccion =>
+  s ? { lleva: s.lleva, codigo: s.codigo, pct: s.pct == null ? "" : String(s.pct) } : DETRACCION_VACIA;
 
 export const faltaDetraccion = (d: Detraccion) => [
   d.lleva === null && "si lleva detracción",
@@ -70,7 +75,7 @@ export function CamposDetraccion({ valor, onChange, enUso }: { valor: Detraccion
               label="Código"
               value={valor.codigo}
               multilinea
-              onChange={(codigo) => onChange({ ...valor, codigo, pct: enUso[codigo] ? String(enUso[codigo].pct) : valor.pct })}
+              onChange={(codigo) => onChange({ ...valor, codigo, pct: String(pctDeCodigo(codigo, enUso) ?? "") })}
               options={CODIGOS_SPOT.map((c) => ({
                 value: c.codigo,
                 label: `${c.codigo} · ${c.nombre}`,

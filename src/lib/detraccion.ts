@@ -3,31 +3,32 @@ import { soles } from "./format";
 // La detracción (SPOT) la define Contabilidad en el ítem (migración prod1_items_detraccion). La base la calcula y la exige;
 // aquí solo se muestra y se avisa antes de enviar.
 
-/** Códigos de bienes y servicios sujetos a detracción (tabla 5.4 del instructivo de SUNAT). El % lo pone Contabilidad. */
-export const CODIGOS_SPOT: { codigo: string; nombre: string }[] = [
-  { codigo: "004", nombre: "Recursos hidrobiológicos" },
-  { codigo: "005", nombre: "Maíz amarillo duro" },
-  { codigo: "008", nombre: "Madera" },
-  { codigo: "009", nombre: "Arena y piedra" },
-  { codigo: "010", nombre: "Residuos, subproductos, desechos y desperdicios" },
-  { codigo: "012", nombre: "Intermediación laboral y tercerización" },
-  { codigo: "014", nombre: "Carnes y despojos comestibles" },
-  { codigo: "017", nombre: "Harina, polvo y pellets de pescado" },
-  { codigo: "019", nombre: "Arrendamiento de bienes" },
-  { codigo: "020", nombre: "Mantenimiento y reparación de bienes muebles" },
-  { codigo: "021", nombre: "Movimiento de carga" },
-  { codigo: "022", nombre: "Otros servicios empresariales" },
-  { codigo: "024", nombre: "Comisión mercantil" },
-  { codigo: "025", nombre: "Fabricación de bienes por encargo" },
-  { codigo: "026", nombre: "Servicio de transporte de personas" },
-  { codigo: "027", nombre: "Servicio de transporte de bienes por vía terrestre" },
-  { codigo: "030", nombre: "Contratos de construcción" },
-  { codigo: "031", nombre: "Oro gravado con el IGV" },
-  { codigo: "034", nombre: "Minerales metálicos no auríferos" },
-  { codigo: "035", nombre: "Bienes exonerados del IGV" },
-  { codigo: "036", nombre: "Oro y demás minerales metálicos exonerados del IGV" },
-  { codigo: "037", nombre: "Demás servicios gravados con el IGV" },
-  { codigo: "039", nombre: "Minerales no metálicos" },
+/** Códigos de bienes y servicios sujetos a detracción (tabla 5.4 del instructivo de SUNAT), con su % vigente en la orientación de
+ *  SUNAT. El % que rige lo pone Contabilidad. */
+export const CODIGOS_SPOT: { codigo: string; nombre: string; pct?: number }[] = [
+  { codigo: "004", nombre: "Recursos hidrobiológicos", pct: 4 },
+  { codigo: "005", nombre: "Maíz amarillo duro", pct: 4 },
+  { codigo: "008", nombre: "Madera", pct: 4 },
+  { codigo: "009", nombre: "Arena y piedra", pct: 10 },
+  { codigo: "010", nombre: "Residuos, subproductos, desechos y desperdicios", pct: 15 },
+  { codigo: "012", nombre: "Intermediación laboral y tercerización", pct: 12 },
+  { codigo: "014", nombre: "Carnes y despojos comestibles", pct: 4 },
+  { codigo: "017", nombre: "Harina, polvo y pellets de pescado", pct: 4 },
+  { codigo: "019", nombre: "Arrendamiento de bienes", pct: 10 },
+  { codigo: "020", nombre: "Mantenimiento y reparación de bienes muebles", pct: 12 },
+  { codigo: "021", nombre: "Movimiento de carga", pct: 10 },
+  { codigo: "022", nombre: "Otros servicios empresariales", pct: 12 },
+  { codigo: "024", nombre: "Comisión mercantil", pct: 10 },
+  { codigo: "025", nombre: "Fabricación de bienes por encargo", pct: 10 },
+  { codigo: "026", nombre: "Servicio de transporte de personas", pct: 10 },
+  { codigo: "027", nombre: "Servicio de transporte de bienes por vía terrestre", pct: 4 },
+  { codigo: "030", nombre: "Contratos de construcción", pct: 4 },
+  { codigo: "031", nombre: "Oro gravado con el IGV", pct: 10 },
+  { codigo: "034", nombre: "Minerales metálicos no auríferos", pct: 10 },
+  { codigo: "035", nombre: "Bienes exonerados del IGV", pct: 1.5 },
+  { codigo: "036", nombre: "Oro y demás minerales metálicos exonerados del IGV", pct: 1.5 },
+  { codigo: "037", nombre: "Demás servicios gravados con el IGV", pct: 12 },
+  { codigo: "039", nombre: "Minerales no metálicos", pct: 10 },
   { codigo: "040", nombre: "Bien inmueble gravado con el IGV" },
 ];
 

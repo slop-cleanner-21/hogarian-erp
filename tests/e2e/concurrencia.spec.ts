@@ -288,7 +288,8 @@ test.describe("@avisos la campana", () => {
 
   test("Gerencia publica un presupuesto: el aviso va al Jefe y al Ingeniero de Operaciones, a su seguimiento", () => {
     // En una transacción que se revierte: una obra con partidas vuelve a borrador y Gerencia la publica.
-    const [obra] = sql(`select obra_id from partidas group by 1 order by 1 limit 1`)[0];
+    // Las obras de otras pruebas llevan id negativo y pueden borrarse mientras tanto.
+    const [obra] = sql(`select obra_id from partidas where obra_id > 0 group by 1 order by 1 limit 1`)[0];
     const filas = sqlScript(`begin;
       update obras set presupuesto_estado = 'BORRADOR' where id = ${obra};
       select set_config('request.jwt.claims', '{"sub":"${uidDe("GERENCIA")}","role":"authenticated"}', true);

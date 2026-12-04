@@ -5249,6 +5249,10 @@ export type Database = {
         };
         Returns: undefined;
       };
+      definir_detraccion_lote: {
+        Args: { p_confirmado?: string; p_filas: Json };
+        Returns: undefined;
+      };
       descartar_item_solicitud: { Args: { p_id: number }; Returns: undefined };
       devolver_factura_por_detraccion: {
         Args: { p_comprobante_id: number };
@@ -5341,6 +5345,10 @@ export type Database = {
           p_lleva: boolean;
           p_pct: number;
         };
+        Returns: undefined;
+      };
+      fn_definir_detraccion_lote: {
+        Args: { p_confirmado?: string; p_filas: Json };
         Returns: undefined;
       };
       fn_detraccion_antes: { Args: { p_item_ids: number[] }; Returns: Json };

@@ -8,10 +8,12 @@ import { Faltan } from "@/components/ui/faltan";
 import { Field, inputClass } from "@/components/ui/field";
 import { SearchSelect } from "@/components/ui/search-select";
 import { Sheet } from "@/components/ui/sheet";
+import type { DetraccionItem } from "@/lib/detraccion";
 import { cn, fecha } from "@/lib/format";
 import { parecidos } from "@/lib/parecidos";
+import { textoSugerencia } from "@/lib/sugerencia-detraccion";
 import { aprobarItem, rechazarItem } from "./actions";
-import { CamposDetraccion, ConfirmarCambios, datosDetraccion, DETRACCION_VACIA, faltaDetraccion, type CodigosEnUso } from "./campos";
+import { CamposDetraccion, ConfirmarCambios, datosDetraccion, detraccionSugerida, faltaDetraccion, type CodigosEnUso } from "./campos";
 
 export type Pedido = {
   id: number;
@@ -23,6 +25,7 @@ export type Pedido = {
   tolerancia: number;
   pidio: string;
   fecha: string;
+  sugerida: DetraccionItem | null;
 };
 
 export type Cuenta = { codigo: string; denominacion: string };
@@ -108,7 +111,7 @@ function AprobarSheet({
 }) {
   const router = useRouter();
   const [cuenta, setCuenta] = useState<string | null>(null);
-  const [det, setDet] = useState(DETRACCION_VACIA);
+  const [det, setDet] = useState(() => detraccionSugerida(pedido.sugerida));
   const [error, setError] = useState<string | null>(null);
   const [cambios, setCambios] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -161,6 +164,7 @@ function AprobarSheet({
           <Field label="Cuenta contable">
             <SearchSelect label="Cuenta contable" value={cuenta} onChange={setCuenta} multilinea options={opcionesCuenta(cuentas)} />
           </Field>
+          {pedido.sugerida && <p className="num font-semibold text-primary">Sugerido: {textoSugerencia(pedido.sugerida)}</p>}
           <CamposDetraccion valor={det} onChange={setDet} enUso={enUso} />
           {error && (
             <p role="alert" className="text-danger">

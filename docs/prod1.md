@@ -196,6 +196,18 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
     lista («¿Guardar el cambio?»); si entre tanto cambió, vuelve a preguntar. **Completar el código** (las marcas por obra pasaron al
     ítem sin código) no anula nada: los que van juntos en una factura sin pagar se marcan a la vez; con uno solo la base lo rechaza y
     dice cuál falta. Mientras esa factura no se pague, no pueden llevar códigos distintos.
+  - **Sugerida** (`src/lib/sugerencia-detraccion.ts`): a cada ítem sin definir se le sugiere una por su descripción y su rubro (mano
+    de obra → 030 · 4 %; materiales → sin detracción, salvo arena y piedra 009, madera 008 y yeso o cal 039; alquileres 019, acarreos
+    021, guardianía y limpieza 022, fletes 027…), con los % de la orientación de SUNAT (`CODIGOS_SPOT`) o el que el código ya tenga.
+    Lo que no deja claro si es venta o servicio queda **sin sugerencia**. No define nada: se ve en la lista y en el filtro
+    «Sugerencia», y llega lleno a la hoja «Detracción» (si lo marcado comparte sugerencia) y al aprobar un pedido. Los fletes (027)
+    se detraen en SUNAT desde S/ 400; la app aplica el mínimo de S/ 700 a todos.
+  - **Plantilla de Excel** (Contabilidad › Ítems, «Sin definir» y «Todos»; `src/lib/plantilla-items.ts`; migración
+    `prod1_detraccion_lote`): «Plantilla Excel» baja lo que se ve con sus filtros, lleno con lo definido o lo sugerido (SI / NO,
+    código y, solo si es distinto, %); una fila en blanco no cambia nada. «Cargar Excel» primero muestra qué cambiaría, por grupo.
+    Una fila mala (o un código con dos %) rechaza el archivo entero diciendo cuál; lo que cambió en la app después de descargar no
+    se pisa. Se guarda **todo a la vez o nada** (`definir_detraccion_lote`), con la misma confirmación de facturas.
+    `definir_detraccion` pasa por la misma función. La cuenta contable no va en la plantilla.
   - **Revisión de Logística** (bloque en la orden; «Revisar detracción» en la lista): detracción antes y ahora (editable), lo que se
     le pagará y el mensaje de WhatsApp. **«Confirmar envío»** (`confirmar_detraccion`) la devuelve sola a Tesorería; **«Volver a
     Facturar»** anula la factura si el proveedor emite otra. Mientras tanto la base no deja enviarla ni pagarla. Si la factura se

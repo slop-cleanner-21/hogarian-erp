@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
+import { leerPlantilla, revisarPlantilla, type Revision } from "@/lib/plantilla-items";
 import { enviarAvisosPendientes } from "@/lib/push";
 import { createClient, requireSesion } from "@/lib/supabase/server";
+import { cargarItems } from "./datos";
 
 /** `confirmar`: las facturas que el cambio anularía o modificaría; se guarda recién al repetirlo con esa lista. */
 type Resultado = { ok: true } | { ok: false; error: string; confirmar?: string };
@@ -82,5 +84,37 @@ export async function ponerCuenta(input: z.input<typeof CuentaDeItems>): Promise
   if (!p.success) return { ok: false, error: p.error.issues[0].message };
   const supabase = await db();
   const { error } = await supabase.rpc("poner_cuenta_items", { p_item_ids: p.data.ids, p_cuenta: p.data.cuenta });
+  return listo(error);
+}
+
+/** Lee la plantilla cargada y dice qué cambiaría; no guarda nada. */
+export async function revisarArchivo(form: FormData): Promise<{ ok: true; revision: Revision } | { ok: false; error: string }> {
+  const supabase = await db();
+  const archivo = form.get("archivo");
+  if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, error: "Elige el archivo" };
+  if (archivo.size > 2_000_000) return { ok: false, error: "El archivo pesa demasiado para ser la plantilla" };
+  try {
+    const filas = leerPlantilla(new Uint8Array(await archivo.arrayBuffer()));
+    const { items, enUso } = await cargarItems(supabase);
+    return { ok: true, revision: revisarPlantilla(filas, items, enUso) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "No se pudo leer el archivo" };
+  }
+}
+
+const Lote = z.object({
+  filas: z
+    .array(z.object({ id: z.number().int().positive(), lleva: Detraccion.lleva, codigo: Detraccion.codigo, pct: Detraccion.porcentaje }))
+    .min(1, "No hay cambios")
+    .max(5000),
+  confirmado: Detraccion.confirmado,
+});
+
+/** Cada ítem con su detracción, todos a la vez o ninguno. */
+export async function cargarDetraccion(input: z.input<typeof Lote>): Promise<Resultado> {
+  const p = Lote.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0].message };
+  const supabase = await db();
+  const { error } = await supabase.rpc("definir_detraccion_lote", { p_filas: p.data.filas, p_confirmado: p.data.confirmado });
   return listo(error);
 }
