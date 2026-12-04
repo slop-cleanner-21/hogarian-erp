@@ -1207,13 +1207,7 @@ function ComprobanteSheet({
   const [serie, setSerie] = useState("");
   const [numero, setNumero] = useState("");
   const [fechaEmision, setFechaEmision] = useState(hoyISO());
-  // Una orden anterior que junta ítems con distinta detracción se factura por separado: parte con los del primero.
-  const claveDe = (i: VOcItem) => claveDetraccion(detracciones[i.item_id ?? -1]);
-  const [sel, setSel] = useState<Set<number>>(() => {
-    const primera = items[0] ? claveDe(items[0]) : "";
-    const separar = tipo === "FACTURA" && !esRetencion;
-    return new Set(items.filter((i) => !separar || claveDe(i) === primera).map((i) => i.id));
-  });
+  const [sel, setSel] = useState<Set<number>>(() => new Set(items.map((i) => i.id)));
   const sugerido = items
     .filter((i) => sel.has(i.id))
     .reduce((a, i) => a + Number(i.parcial ?? 0), 0);
@@ -1223,9 +1217,10 @@ function ComprobanteSheet({
   // la base: aquí solo se muestra.
   const retencionNum = tipo === "RXH" ? retencion4ta(totalNum, fechaEmision, retencionProveedor) : 0;
   const sinPago = esperaSuspension(totalNum, fechaEmision, retencionProveedor.constancias, hoyISO());
-  // Detracción de una factura: el % de sus ítems sobre el total, al sol. Una factura lleva un solo código, o ninguno.
+  // Detracción de una factura: el % de sus ítems sobre el total, al sol. Una orden anterior a lo que definió Contabilidad
+  // puede juntar detracciones distintas: se factura junta y cada línea dice la suya.
   const elegidas = items.filter((i) => sel.has(i.id));
-  const mezcla = tipo === "FACTURA" && !esRetencion && new Set(elegidas.map(claveDe)).size > 1;
+  const mezcla = tipo === "FACTURA" && !esRetencion && new Set(elegidas.map((i) => claveDetraccion(detracciones[i.item_id ?? -1]))).size > 1;
   const sugerida =
     tipo === "FACTURA"
       ? detraccionSugerida(
@@ -1308,15 +1303,12 @@ function ComprobanteSheet({
               !(totalNum > 0) && "total",
               !archivo && !historico && "archivo de la factura",
               netoMal && `total de ${soles(sugerido)}, sin la retención por garantía`,
-              mezcla && "ítems con una sola detracción: los demás van en otra factura",
             ]}
           />
           <Button
             size="lg"
             onClick={guardar}
-            disabled={
-              pending || !serie || !numero || sel.size === 0 || !(totalNum > 0) || (!archivo && !historico) || netoMal || mezcla
-            }
+            disabled={pending || !serie || !numero || sel.size === 0 || !(totalNum > 0) || (!archivo && !historico) || netoMal}
           >
             {sel.size === items.length && (orden.tipo === "OC" ? !requiereGuia || guiaRegistrada : contratoFirmado && !regenera)
               ? "Registrar y enviar a Tesorería"

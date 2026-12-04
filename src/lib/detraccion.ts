@@ -43,7 +43,7 @@ export const detraccionDe = (i: { lleva_detraccion: boolean | null; detraccion_c
   pct: i.detraccion_pct == null ? null : Number(i.detraccion_pct),
 });
 
-/** Lo que no se mezcla en una orden ni en una factura (la misma regla que fn_detraccion_clave). */
+/** Lo que no se mezcla al crear una orden (la misma regla que fn_detraccion_clave). */
 export const claveDetraccion = (d: DetraccionItem = SIN_DEFINIR) => (d.lleva ? (d.codigo ?? `sin código ${d.pct}`) : "");
 
 export function textoDetraccion(d: DetraccionItem = SIN_DEFINIR) {

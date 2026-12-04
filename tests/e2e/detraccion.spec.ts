@@ -28,7 +28,7 @@ test.describe("@detraccion la detracción por ítem", () => {
     }
   });
 
-  test("una orden y una factura llevan un solo código, o ninguno", () => {
+  test("una orden nueva lleva un solo código, o ninguno; una que ya mezcla se factura junta", () => {
     const o = armarOrden([{ codigo: "008", pct: 4 }, null, false]);
     try {
       const crear = (partidas: string[]) =>
@@ -41,11 +41,19 @@ test.describe("@detraccion la detracción por ítem", () => {
       expect(() => crear([o.partidas[0], o.partidas[2]])).toThrow(/distinta detracción/);
       // Sin definir y «no lleva» sí van juntos.
       expect(() => crear([o.partidas[1], o.partidas[2]])).not.toThrow();
-      // Una orden anterior que mezcla se factura por separado.
-      const facturar = (lineas: string[]) => como("LOGISTICA", `${o.factura(2000 * lineas.length, lineas)}; set constraints all immediate`);
-      expect(() => facturar([o.lineas[0], o.lineas[1]])).toThrow(/van en facturas separadas/);
-      expect(() => facturar([o.lineas[0]])).not.toThrow();
-      expect(() => facturar([o.lineas[1], o.lineas[2]])).not.toThrow();
+      // Una orden que ya existía y mezcla se factura junta (o por partes), con la detracción de cada línea.
+      const facturar = (lineas: string[]) =>
+        como("LOGISTICA", `${o.factura(2000 * lineas.length, lineas)}; set constraints all immediate; select detraccion from comprobantes where proveedor_id = ${o.prov}`).at(-1)?.[0];
+      expect(facturar(o.lineas)).toBe("80.00");
+      expect(facturar([o.lineas[0]])).toBe("80.00");
+      expect(facturar([o.lineas[1], o.lineas[2]])).toBe("0.00");
+      // Lo de dos órdenes distintas no se junta en una factura si su detracción difiere.
+      const otra = `${o.numero}-B`;
+      sql(`insert into ordenes_compra (obra_id, numero, tipo, proveedor_id, estado, cotizacion_estado, requiere_guia)
+             values (${o.obra}, '${otra}', 'OC', ${o.prov}, 'EMITIDA', 'RECIBIDA', false);`);
+      const linea = sql1(`insert into oc_items (obra_id, numero_oc, partida_id, cantidad, pu_cotizado) values (${o.obra}, '${otra}', ${o.partidas[1]}, 20, 100) returning id`);
+      sql(`update ordenes_compra set estado = 'PRECIOS_CONFIRMADOS' where obra_id = ${o.obra} and numero = '${otra}'`);
+      expect(() => facturar([o.lineas[0], linea])).toThrow(/van en facturas separadas/);
     } finally {
       o.borrar();
     }
@@ -107,14 +115,31 @@ test.describe("@detraccion la detracción por ítem", () => {
     }
   });
 
-  test("si la factura queda mezclando y no tiene pagos, vuelve a Facturar", () => {
+  test("si una orden queda mezclando, no se anula: se recalcula, la revisa Logística y Contabilidad la ve", async ({ abrir, revisarPantalla }) => {
     const o = armarOrden([null, null]);
     try {
       const factura = o.facturar();
       hacer("CONTABILIDAD", confirmado([o.items[0]], "017", 4));
+      expect(o.estado()).toBe("FACTURADA");
+      expect(o.comprobante(factura)).toEqual(["80.00", "f"]);
+      expect(sql(`select anterior, nueva from detraccion_revisiones where comprobante_id = ${factura}`)).toEqual([["0.00", "80.00"]]);
+      expect(sql(`select abierta, solo_recibo, jsonb_array_length(grupos), total from v_ordenes_mezcladas where obra_id = ${o.obra}`)).toEqual([["t", "f", "2", "4000.00"]]);
+      // Si Logística la devuelve a Facturar porque el proveedor emite otra, vuelve a facturarse junta.
+      hacer("LOGISTICA", `select devolver_factura_por_detraccion(${factura})`);
       expect(o.estado()).toBe("PRECIOS_CONFIRMADOS");
-      expect(o.comprobante(factura)).toEqual(["0.00", "t"]);
-      expect(sql1(`select count(*) from detraccion_revisiones where comprobante_id = ${factura}`)).toBe("0");
+      const nueva = o.facturar();
+      expect(o.comprobante(nueva)).toEqual(["80.00", "f"]);
+      expect(o.estado()).toBe("EN_TESORERIA");
+
+      const page = await abrir("contabilidad", `/contabilidad/por-revisar?estado=mezcladas&q=${o.n}`);
+      const lista = page.getByRole("list", { name: "Órdenes mezcladas" });
+      await expect(lista).toContainText(`OC ${o.numero}`);
+      await expect(lista).toContainText("En Tesorería · S/ 4,000.00");
+      await expect(lista).toContainText("detracción S/ 80.00");
+      await expect(lista).toContainText("Detracción 017 · 4 %");
+      await expect(lista).toContainText("Detracción sin definir");
+      await expect(lista).toContainText(o.descripciones[1]);
+      await revisarPantalla(page);
     } finally {
       o.borrar();
     }
@@ -144,21 +169,23 @@ test.describe("@detraccion la detracción por ítem", () => {
     }
   });
 
-  test("completar el código no anula nada: los que van juntos en una factura sin pagar, a la vez", () => {
+  test("completar el código de a uno tampoco anula: la orden queda mezclando hasta completar el otro", () => {
     const o = armarOrden([null, null]);
     try {
       // Como quedaron las marcas por obra al pasar al ítem: llevan, sin código.
       sql(`update items set lleva_detraccion = true, detraccion_pct = 10 where id in (${o.items.join(",")})`);
       const factura = o.facturar();
       expect(o.comprobante(factura)).toEqual(["400.00", "f"]);
-      expect(() => como("CONTABILIDAD", definir([o.items[0]], "019", 10))).toThrow(
-        new RegExp(`Marca también ${o.descripciones[1]}: va en la factura F001-${o.n} sin pagar`),
-      );
-      // Los dos a la vez y con su %: nada cambia, no hay qué confirmar.
-      hacer("CONTABILIDAD", definir(o.items, "019", 10));
+      const mezcla = () => sql1(`select count(*) from v_ordenes_mezcladas where obra_id = ${o.obra}`);
+      expect(mezcla()).toBe("0");
+      // El mismo %: nada cambia en la factura, no hay qué confirmar.
+      hacer("CONTABILIDAD", definir([o.items[0]], "019", 10));
       expect(o.estado()).toBe("EN_TESORERIA");
       expect(o.comprobante(factura)).toEqual(["400.00", "f"]);
-      expect(sql(`select distinct detraccion_codigo from items where id in (${o.items.join(",")})`)).toEqual([["019"]]);
+      expect(mezcla()).toBe("1");
+      hacer("CONTABILIDAD", definir([o.items[1]], "019", 10));
+      expect(o.estado()).toBe("EN_TESORERIA");
+      expect(mezcla()).toBe("0");
     } finally {
       o.borrar();
     }

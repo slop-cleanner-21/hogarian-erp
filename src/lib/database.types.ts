@@ -4482,6 +4482,25 @@ export type Database = {
           },
         ];
       };
+      v_ordenes_mezcladas: {
+        Row: {
+          abierta: boolean;
+          comprobantes: Json;
+          estado: Database["public"]["Enums"]["estado_oc"];
+          grupos: Json;
+          historico: boolean;
+          numero: string;
+          obra: string;
+          obra_id: number;
+          proveedor: string | null;
+          ruc: string | null;
+          solo_recibo: boolean;
+          tipo: Database["public"]["Enums"]["tipo_orden"];
+          total: number;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
       v_partidas: {
         Row: {
           adelanto_dado: number | null;
