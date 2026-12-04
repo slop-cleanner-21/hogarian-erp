@@ -53,6 +53,33 @@ test.describe("@retenciones @contabilidad la retención de 4ta cambia: aviso al 
     }
   });
 
+  test("la base: al pagar, Logística se entera una sola vez, y solo si la retención cambió", () => {
+    sinPrimeroDeEnero();
+    const casos = [ordenPorPagar(), ordenPorPagar(), ordenPorPagar()];
+    const [rechazada, yaAvisada, sinCambio] = casos;
+    try {
+      // Rechazada: va sin retención y el aviso nunca había salido.
+      ponerConstancia(rechazada.prov);
+      sql(`update constancias_4ta set estado = 'RECHAZADA', motivo = 'E2E', resuelta_at = now() where proveedor_id = ${rechazada.prov}`);
+      expect(avisos(rechazada, "LOGISTICA", "RETENCION_CAMBIO")).toBe("0");
+      expect(rechazada.pagar("commit")).toEqual(["t"]);
+      expect(avisos(rechazada, "LOGISTICA", "RETENCION_CAMBIO")).toBe("1");
+
+      // Aprobada y sin confirmar: el aviso ya salió al aprobarse; pagar no lo repite.
+      ponerConstancia(yaAvisada.prov);
+      aprobarConstancia(yaAvisada.prov);
+      expect(avisos(yaAvisada, "LOGISTICA", "RETENCION_CAMBIO")).toBe("1");
+      expect(yaAvisada.pagar("commit")).toEqual(["t"]);
+      expect(avisos(yaAvisada, "LOGISTICA", "RETENCION_CAMBIO")).toBe("1");
+
+      // Se paga con la retención que se le dijo.
+      expect(sinCambio.pagar("commit")).toEqual(["t"]);
+      expect(avisos(sinCambio, "LOGISTICA", "RETENCION_CAMBIO")).toBe("0");
+    } finally {
+      casos.forEach((o) => o.borrar());
+    }
+  });
+
   test("Logística avisa y confirma; mientras tanto Tesorería ve el aviso", async ({ abrir, revisarPantalla }) => {
     sinPrimeroDeEnero();
     const o = ordenPorPagar();
@@ -111,6 +138,10 @@ test.describe("@retenciones @contabilidad la retención de 4ta cambia: aviso al 
       await confirmar.getByRole("button", { name: "Sí" }).click();
       await expect.poll(() => sql1(`select estado from ordenes_compra where obra_id = ${o.obra}`), { timeout: 15_000 }).toBe("PAGADA");
       expect(sql(`select alerta, causa, pagado from v_recibos_retencion where comprobante_id = ${o.recibo}`)[0]).toEqual(["t", "POR_APROBAR", "t"]);
+      // Se pagó con otra retención que la que se le dijo al proveedor: Logística se entera.
+      expect(avisos(o, "LOGISTICA", "RETENCION_CAMBIO")).toBe("1");
+      expect(sql1(`select cuerpo || ' => ' || href from notificaciones where user_id = '${uidDe("LOGISTICA")}' and tipo = 'RETENCION_CAMBIO' and titulo like '%${o.razon}'`))
+        .toMatch(new RegExp(`de S/ 160\\.00 a S/ 0\\.00.*Se pagó así.*/logistica/ordenes/${o.obra}/${o.numero}$`));
     } finally {
       const subidos = sql(`select name from storage.objects where bucket_id = 'documentos' and name like 'pagos/%/${o.obra}-${o.numero}/%'`).map((f) => f[0]);
       o.borrar();

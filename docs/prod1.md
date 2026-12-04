@@ -236,8 +236,11 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
 - **El pago avisa, no impide** (migración `prod1_pago_con_aviso`): que el sistema no deje registrar un pago no significa que no se
   haga. Con la guía que falta, una suspensión de 4ta por aprobar o rechazada, o una nueva retención sin avisar, Tesorería ve el
   aviso arriba de la orden, junto al botón y otra vez al confirmar «¿Aprobar pago?», y puede pagar. Un recibo pagado así, sin
-  retención y sin una suspensión aprobada que cubra ese día, queda **en alerta** en Contabilidad › Retenciones; el aviso de
-  retención pendiente desaparece al pagar. La revisión de una detracción que cambió es distinta: la orden sale de Tesorería hasta
+  retención y sin una suspensión aprobada que cubra ese día, queda **en alerta** en Contabilidad › Retenciones.
+  **Todo cambio de retención le llega a Logística** (migración `prod1_pago_avisa_logistica`): si se paga con una retención
+  distinta de la que se registró y esa cifra no se le había notificado (suspensión por aprobar o rechazada), al pagar recibe
+  «Cambió la retención de 4ta», con las dos cifras y la orden, para avisar al proveedor. El bloque «Confirmar envío» es solo de
+  lo que falta pagar: desaparece al pagar. La revisión de una detracción que cambió es distinta: la orden sale de Tesorería hasta
   que Logística la confirma, y ahí la base sí rechaza el pago.
 - **Pago completo:** Tesorería paga siempre la orden entera (todo su saldo): el monto viene fijo y
   `pagar_documento` rechaza un pago parcial. Una orden vieja con pago parcial se paga por lo que le falta.
@@ -594,8 +597,8 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
 - **Subido el 04/12/2026, tarde** (`prod1_detraccion_lote` y `prod1_detraccion_conviven`): sugerencias, plantilla de Excel y órdenes
   existentes que conviven con distinta detracción. No se definió ningún ítem: las sugerencias las acepta Contabilidad.
 - **Subido el 04/12/2026:** `prod1_detraccion_transporte` (mínimo de S/ 400 para las facturas solo de transporte).
-- **Sin subir (solo en local):** `prod1_pago_con_aviso` (el pago avisa, no impide). Al subirlo, la migración va antes del push de
-  `main`: al revés, la pantalla deja pagar y la base lo rechaza.
+- **Sin subir (solo en local):** `prod1_pago_con_aviso` (el pago avisa, no impide) y `prod1_pago_avisa_logistica`. Al subirlo, las
+  migraciones van antes del push de `main`: al revés, la pantalla deja pagar y la base lo rechaza.
 - **Al traer el módulo de Contabilidad completo (rama `contabilidad`):** esta migración tiene fecha posterior a las de la rama y su
   `rol_prod1` pisa el de la rama (no incluye al Asistente, que no habrá). Llamar `fn_cierre_mvp_contabilidad(false)`, quitar el
   disparador `notificaciones_sin_pantalla` y ampliar las rutas de Contabilidad en `src/lib/prod1.ts` y en la navegación. Los nombres de

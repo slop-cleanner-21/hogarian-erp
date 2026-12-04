@@ -7,13 +7,13 @@ export const lima = (dias = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "
 export const al_azar = () => Math.floor(Math.random() * 9_000_000 + 1_000_000);
 export const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Una sentencia como ese rol, dentro de una transacción que se revierte. `antes` corre como postgres. */
-export const como = (rol: string, sentencia: string, antes = "") =>
+/** Una sentencia como ese rol, dentro de una transacción que se revierte (o `fin`: "commit"). `antes` corre como postgres. */
+export const como = (rol: string, sentencia: string, antes = "", fin: "rollback" | "commit" = "rollback") =>
   sqlScript(`begin; ${antes}
     select set_config('request.jwt.claims', json_build_object('sub', '${uidDe(rol)}', 'role', 'authenticated')::text, true) is null;
     set local role authenticated;
     ${sentencia};
-    rollback;`);
+    ${fin};`);
 
 /** Proveedor, obra y una OS en Tesorería con su recibo por honorarios de S/ 2,000 (retención de 8 %). */
 export function ordenPorPagar() {
@@ -45,11 +45,14 @@ export function ordenPorPagar() {
     recibo,
     retencion: () => sql(`select retencion, retencion_informada from comprobantes where id = ${recibo}`)[0],
     constancias: () => sql(`select estado, coalesce(motivo, '') from constancias_4ta where proveedor_id = ${prov} order by id`),
-    pagar: () =>
+    /** Tesorería la paga en la base; se revierte, salvo con "commit". */
+    pagar: (fin?: "commit") =>
       como(
         "TESORERIA",
         `select pagar_documento(${obra}, '${numero}', null, current_date, 'BCP', 'E2E${n}',
            (select saldo from v_por_pagar where obra_id = ${obra} and numero = '${numero}'), 'pagos/e2e/${n}.pdf', 'voucher.pdf') > 0`,
+        "",
+        fin,
       ).at(-1),
     borrar: () =>
       sql(`delete from notificaciones where titulo like '%${razon}' or href like '%/${obra}/%' or href like '%${ruc}%';
