@@ -191,6 +191,11 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
     | Con algún pago, contabilizada o de órdenes ya pagadas | No se toca: va a **Contabilidad › Por revisar** |
     | Histórica ya pagada | Nada |
 
+  - **Antes de guardar se confirma** (migración `prod1_detraccion_confirmar`): si el cambio anula facturas o les cambia la detracción
+    (también al aprobar un ítem con un código en uso y otro %), la base no guarda nada hasta que Contabilidad lo confirme viendo la
+    lista («¿Guardar el cambio?»); si entre tanto cambió, vuelve a preguntar. **Completar el código** (las marcas por obra pasaron al
+    ítem sin código) no anula nada: los que van juntos en una factura sin pagar se marcan a la vez; con uno solo la base lo rechaza y
+    dice cuál falta. Mientras esa factura no se pague, no pueden llevar códigos distintos.
   - **Revisión de Logística** (bloque en la orden; «Revisar detracción» en la lista): detracción antes y ahora (editable), lo que se
     le pagará y el mensaje de WhatsApp. **«Confirmar envío»** (`confirmar_detraccion`) la devuelve sola a Tesorería; **«Volver a
     Facturar»** anula la factura si el proveedor emite otra. Mientras tanto la base no deja enviarla ni pagarla. Si la factura se
@@ -557,7 +562,7 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   aplicarlas ninguna factura se anuló ni salió ninguna orden de Tesorería, y un recibo sin pagar recuperó su retención (queda por
   avisar al proveedor). Pendiente de las personas:
   - Contabilidad: activar su cuenta con el link; aprobar las 6 suspensiones con PDF; completar el código de ARENA GRUESA y GRAVILLA
-    (quedaron con 10 % en todas las obras); definir la detracción del resto del catálogo («Sin definir», sin detracción); revisar las
+    (quedaron con 10 % en todas las obras; los dos a la vez, porque van juntos en una factura sin pagar); definir la detracción del resto del catálogo («Sin definir», sin detracción); revisar las
     2 facturas ya pagadas de «Por revisar».
   - Logística: avisar la retención que volvió; las 47 suspensiones sin PDF ya no aplican hasta que se suba; la OC en cotización que
     junta ARENA GRUESA o GRAVILLA con otros ítems se factura por separado.

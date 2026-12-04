@@ -1,5 +1,6 @@
 "use client";
 
+import { Confirm } from "@/components/ui/confirm";
 import { Field, NumberInput } from "@/components/ui/field";
 import { SearchSelect } from "@/components/ui/search-select";
 import { CODIGOS_SPOT } from "@/lib/detraccion";
@@ -23,6 +24,21 @@ export const datosDetraccion = (d: Detraccion) => ({
   codigo: d.lleva ? d.codigo : null,
   porcentaje: d.lleva ? Number(d.pct) : null,
 });
+
+/** Lo que el cambio anularía o modificaría, una factura por línea (lo dice la base): se guarda solo al confirmarlo. */
+export function ConfirmarCambios({ cambios, onYes, onNo, pending }: { cambios: string | null; onYes: () => void; onNo: () => void; pending: boolean }) {
+  return (
+    <Confirm open={cambios !== null} title="¿Guardar el cambio?" onYes={onYes} onNo={onNo} pending={pending} danger>
+      <ul aria-label="Facturas que cambian" className="flex max-h-64 flex-col gap-2 overflow-y-auto text-[15px] leading-snug">
+        {cambios?.split("\n").map((c) => (
+          <li key={c} className="[overflow-wrap:anywhere]">
+            {c}
+          </li>
+        ))}
+      </ul>
+    </Confirm>
+  );
+}
 
 export function CamposDetraccion({ valor, onChange, enUso }: { valor: Detraccion; onChange: (d: Detraccion) => void; enUso: CodigosEnUso }) {
   const usado = valor.codigo ? enUso[valor.codigo] : undefined;

@@ -10,7 +10,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { porDefinir, textoDetraccion, type DetraccionItem } from "@/lib/detraccion";
 import { cn } from "@/lib/format";
 import { definirDetraccion, ponerCuenta } from "./actions";
-import { CamposDetraccion, datosDetraccion, DETRACCION_VACIA, faltaDetraccion, type CodigosEnUso } from "./campos";
+import { CamposDetraccion, ConfirmarCambios, datosDetraccion, DETRACCION_VACIA, faltaDetraccion, type CodigosEnUso } from "./campos";
 import { opcionesCuenta, type Cuenta } from "./pedidos";
 
 export type FichaItem = { id: number; descripcion: string; unidad: string | null; rubro: string; cuenta: string | null; detraccion: DetraccionItem };
@@ -140,50 +140,57 @@ function PonerSheet({
   const [det, setDet] = useState(DETRACCION_VACIA);
   const [cuenta, setCuenta] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [cambios, setCambios] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const faltan = que === "cuenta" ? [!cuenta && "cuenta contable"] : faltaDetraccion(det);
 
-  const guardar = () =>
+  const guardar = (confirmado?: string) =>
     startTransition(async () => {
-      const r = que === "cuenta" ? await ponerCuenta({ ids, cuenta: cuenta! }) : await definirDetraccion({ ids, ...datosDetraccion(det) });
-      if (!r.ok) return setError(r.error);
+      const r = que === "cuenta" ? await ponerCuenta({ ids, cuenta: cuenta! }) : await definirDetraccion({ ids, ...datosDetraccion(det), confirmado });
+      if (!r.ok) {
+        setCambios(r.confirmar ?? null);
+        return setError(r.confirmar ? null : r.error);
+      }
       onListo();
       router.refresh();
     });
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      title={que === "cuenta" ? "Cuenta contable" : "Detracción"}
-      footer={
-        <div className="flex flex-col gap-2">
-          <Faltan items={faltan} />
-          <Button size="lg" onClick={guardar} disabled={pending || faltan.some(Boolean)}>
-            Guardar en {ids.length === 1 ? "1 ítem" : `${ids.length} ítems`}
-          </Button>
+    <>
+      <Sheet
+        open
+        onClose={onClose}
+        title={que === "cuenta" ? "Cuenta contable" : "Detracción"}
+        footer={
+          <div className="flex flex-col gap-2">
+            <Faltan items={faltan} />
+            <Button size="lg" onClick={() => guardar()} disabled={pending || faltan.some(Boolean)}>
+              Guardar en {ids.length === 1 ? "1 ítem" : `${ids.length} ítems`}
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-4 p-4">
+          <ul aria-label="Ítems marcados" className="max-h-32 shrink-0 overflow-y-auto rounded-field border border-line px-3 py-2 text-[15px] leading-snug">
+            {ids.map((id) => (
+              <li key={id}>{nombres[id]}</li>
+            ))}
+          </ul>
+          {que === "cuenta" ? (
+            <Field label="Cuenta contable">
+              <SearchSelect label="Cuenta contable" value={cuenta} onChange={setCuenta} multilinea options={opcionesCuenta(cuentas)} />
+            </Field>
+          ) : (
+            <CamposDetraccion valor={det} onChange={setDet} enUso={enUso} />
+          )}
+          {error && (
+            <p role="alert" className="text-danger">
+              {error}
+            </p>
+          )}
         </div>
-      }
-    >
-      <div className="flex flex-col gap-4 p-4">
-        <ul aria-label="Ítems marcados" className="max-h-32 shrink-0 overflow-y-auto rounded-field border border-line px-3 py-2 text-[15px] leading-snug">
-          {ids.map((id) => (
-            <li key={id}>{nombres[id]}</li>
-          ))}
-        </ul>
-        {que === "cuenta" ? (
-          <Field label="Cuenta contable">
-            <SearchSelect label="Cuenta contable" value={cuenta} onChange={setCuenta} multilinea options={opcionesCuenta(cuentas)} />
-          </Field>
-        ) : (
-          <CamposDetraccion valor={det} onChange={setDet} enUso={enUso} />
-        )}
-        {error && (
-          <p role="alert" className="text-danger">
-            {error}
-          </p>
-        )}
-      </div>
-    </Sheet>
+      </Sheet>
+      <ConfirmarCambios cambios={cambios} pending={pending} onYes={() => guardar(cambios!)} onNo={() => setCambios(null)} />
+    </>
   );
 }

@@ -11,7 +11,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { cn, fecha } from "@/lib/format";
 import { parecidos } from "@/lib/parecidos";
 import { aprobarItem, rechazarItem } from "./actions";
-import { CamposDetraccion, datosDetraccion, DETRACCION_VACIA, faltaDetraccion, type CodigosEnUso } from "./campos";
+import { CamposDetraccion, ConfirmarCambios, datosDetraccion, DETRACCION_VACIA, faltaDetraccion, type CodigosEnUso } from "./campos";
 
 export type Pedido = {
   id: number;
@@ -110,59 +110,66 @@ function AprobarSheet({
   const [cuenta, setCuenta] = useState<string | null>(null);
   const [det, setDet] = useState(DETRACCION_VACIA);
   const [error, setError] = useState<string | null>(null);
+  const [cambios, setCambios] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const similares = useMemo(() => parecidos(pedido.descripcion, catalogo), [pedido.descripcion, catalogo]);
   const faltan = [!cuenta && "cuenta contable", ...faltaDetraccion(det)];
 
-  const guardar = () =>
+  const guardar = (confirmado?: string) =>
     startTransition(async () => {
-      const r = await aprobarItem({ id: pedido.id, cuenta: cuenta!, ...datosDetraccion(det) });
-      if (!r.ok) return setError(r.error);
+      const r = await aprobarItem({ id: pedido.id, cuenta: cuenta!, ...datosDetraccion(det), confirmado });
+      if (!r.ok) {
+        setCambios(r.confirmar ?? null);
+        return setError(r.confirmar ? null : r.error);
+      }
       onClose();
       router.refresh();
     });
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Aprobar ítem"
-      footer={
-        <div className="flex flex-col gap-2">
-          <Faltan items={faltan} />
-          <Button size="lg" onClick={guardar} disabled={pending || faltan.some(Boolean)}>
-            Aprobar
-          </Button>
-        </div>
-      }
-    >
-      <div className="flex flex-col gap-4 p-4">
-        <p className="font-semibold [overflow-wrap:anywhere]">
-          {pedido.descripcion} <span className="font-normal text-ink-3">{pedido.unidad}</span>
-        </p>
-        {similares.length > 0 && (
-          <section aria-label="Ítems parecidos" className="rounded-field border border-line px-3 py-2">
-            <p className="text-[14px] font-semibold text-ink-2">Ya existen parecidos</p>
-            <ul className="mt-1 flex flex-col gap-1">
-              {similares.map(({ item }) => (
-                <li key={item.id} className="flex items-baseline gap-2 text-[15px] leading-snug">
-                  <span className="min-w-0 flex-1">{item.descripcion}</span>
-                  <span className="shrink-0 text-[13px] text-ink-3">{item.unidad}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <Field label="Cuenta contable">
-          <SearchSelect label="Cuenta contable" value={cuenta} onChange={setCuenta} multilinea options={opcionesCuenta(cuentas)} />
-        </Field>
-        <CamposDetraccion valor={det} onChange={setDet} enUso={enUso} />
-        {error && (
-          <p role="alert" className="text-danger">
-            {error}
+    <>
+      <Sheet
+        open
+        onClose={onClose}
+        title="Aprobar ítem"
+        footer={
+          <div className="flex flex-col gap-2">
+            <Faltan items={faltan} />
+            <Button size="lg" onClick={() => guardar()} disabled={pending || faltan.some(Boolean)}>
+              Aprobar
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-4 p-4">
+          <p className="font-semibold [overflow-wrap:anywhere]">
+            {pedido.descripcion} <span className="font-normal text-ink-3">{pedido.unidad}</span>
           </p>
-        )}
-      </div>
-    </Sheet>
+          {similares.length > 0 && (
+            <section aria-label="Ítems parecidos" className="rounded-field border border-line px-3 py-2">
+              <p className="text-[14px] font-semibold text-ink-2">Ya existen parecidos</p>
+              <ul className="mt-1 flex flex-col gap-1">
+                {similares.map(({ item }) => (
+                  <li key={item.id} className="flex items-baseline gap-2 text-[15px] leading-snug">
+                    <span className="min-w-0 flex-1">{item.descripcion}</span>
+                    <span className="shrink-0 text-[13px] text-ink-3">{item.unidad}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <Field label="Cuenta contable">
+            <SearchSelect label="Cuenta contable" value={cuenta} onChange={setCuenta} multilinea options={opcionesCuenta(cuentas)} />
+          </Field>
+          <CamposDetraccion valor={det} onChange={setDet} enUso={enUso} />
+          {error && (
+            <p role="alert" className="text-danger">
+              {error}
+            </p>
+          )}
+        </div>
+      </Sheet>
+      <ConfirmarCambios cambios={cambios} pending={pending} onYes={() => guardar(cambios!)} onNo={() => setCambios(null)} />
+    </>
   );
 }

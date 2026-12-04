@@ -6,8 +6,14 @@ import { armarOrden, hacer } from "./lib-detraccion";
 // La detracción la define Contabilidad en el ítem y los ítems nuevos se piden (migración prod1_items_detraccion).
 // Cada prueba usa sus propios códigos: el % de un código es uno solo para todos los ítems.
 
-const definir = (items: string[], codigo: string | null, pct: number | null) =>
-  `select definir_detraccion(array[${items.join(",")}]::bigint[], ${codigo ? "true" : "false"}, ${codigo ? `'${codigo}'` : "null"}, ${pct ?? "null"})`;
+const definicion = (items: string[], codigo: string | null, pct: number | null) =>
+  `array[${items.join(",")}]::bigint[], ${codigo ? "true" : "false"}, ${codigo ? `'${codigo}'` : "null"}, ${pct ?? "null"}`;
+const definir = (items: string[], codigo: string | null, pct: number | null, visto?: string) =>
+  `select definir_detraccion(${definicion(items, codigo, pct)}${visto ? `, '${visto}'` : ""})`;
+/** Como la pantalla cuando el cambio toca facturas: la base dice cuáles y se repite con esa lista. */
+const confirmado = (items: string[], codigo: string, pct: number) =>
+  `do $d$ declare v text; begin perform definir_detraccion(${definicion(items, codigo, pct)});
+     exception when sqlstate 'DT001' then get stacked diagnostics v = pg_exception_detail; perform definir_detraccion(${definicion(items, codigo, pct)}, v); end $d$`;
 
 test.describe("@detraccion la detracción por ítem", () => {
   test("va al sol: de .50 para arriba sube", () => {
@@ -67,7 +73,7 @@ test.describe("@detraccion la detracción por ítem", () => {
     try {
       const factura = o.facturar();
       expect(o.estado()).toBe("EN_TESORERIA");
-      hacer("CONTABILIDAD", definir(o.items, "036", 10));
+      hacer("CONTABILIDAD", confirmado(o.items, "036", 10));
       expect(o.estado()).toBe("FACTURADA");
       expect(o.comprobante(factura)).toEqual(["400.00", "f"]);
       expect(sql(`select anterior, nueva from detraccion_revisiones where comprobante_id = ${factura}`)).toEqual([["0.00", "400.00"]]);
@@ -105,10 +111,86 @@ test.describe("@detraccion la detracción por ítem", () => {
     const o = armarOrden([null, null]);
     try {
       const factura = o.facturar();
-      hacer("CONTABILIDAD", definir([o.items[0]], "017", 4));
+      hacer("CONTABILIDAD", confirmado([o.items[0]], "017", 4));
       expect(o.estado()).toBe("PRECIOS_CONFIRMADOS");
       expect(o.comprobante(factura)).toEqual(["0.00", "t"]);
       expect(sql1(`select count(*) from detraccion_revisiones where comprobante_id = ${factura}`)).toBe("0");
+    } finally {
+      o.borrar();
+    }
+  });
+
+  test("si el cambio toca facturas sin pagar, no se guarda hasta confirmarlo con esa lista", () => {
+    const o = armarOrden([{ codigo: "022", pct: 10 }]);
+    const desc = `E2E DET ${o.n} PEDIDO`;
+    try {
+      const factura = o.facturar();
+      const cambio = new RegExp(`Hay que confirmar el cambio\\. Factura F001-${o.n} \\(OC ${o.numero} .*pasa de S/ 200\\.00 a S/ 240\\.00 y sale de Tesorería`);
+      expect(() => como("CONTABILIDAD", definir(o.items, "022", 12))).toThrow(cambio);
+      expect(() => como("CONTABILIDAD", definir(o.items, "022", 12, "Otra lista"))).toThrow(cambio);
+      // Aprobar un ítem con un código en uso y otro % cambia el de todos: lo mismo.
+      const pedido = hacer("LOGISTICA", `select pedir_item('${desc}', 'UND', 'MATERIAL', 0)`)[0][0];
+      const cuenta = sql1("select codigo from cuentas_contables where codigo like '9%' order by codigo limit 1");
+      expect(() => como("CONTABILIDAD", `select aprobar_item(${pedido}, '${cuenta}', true, '022', 12)`)).toThrow(cambio);
+      expect(sql1(`select estado from item_solicitudes where id = ${pedido}`)).toBe("POR_APROBAR");
+      expect(o.estado()).toBe("EN_TESORERIA");
+      expect(o.comprobante(factura)).toEqual(["200.00", "f"]);
+      expect(sql1(`select detraccion_pct from items where id = ${o.items[0]}`)).toBe("10.00");
+      hacer("CONTABILIDAD", confirmado(o.items, "022", 12));
+      expect(o.estado()).toBe("FACTURADA");
+      expect(o.comprobante(factura)).toEqual(["240.00", "f"]);
+    } finally {
+      o.borrar();
+    }
+  });
+
+  test("completar el código no anula nada: los que van juntos en una factura sin pagar, a la vez", () => {
+    const o = armarOrden([null, null]);
+    try {
+      // Como quedaron las marcas por obra al pasar al ítem: llevan, sin código.
+      sql(`update items set lleva_detraccion = true, detraccion_pct = 10 where id in (${o.items.join(",")})`);
+      const factura = o.facturar();
+      expect(o.comprobante(factura)).toEqual(["400.00", "f"]);
+      expect(() => como("CONTABILIDAD", definir([o.items[0]], "019", 10))).toThrow(
+        new RegExp(`Marca también ${o.descripciones[1]}: va en la factura F001-${o.n} sin pagar`),
+      );
+      // Los dos a la vez y con su %: nada cambia, no hay qué confirmar.
+      hacer("CONTABILIDAD", definir(o.items, "019", 10));
+      expect(o.estado()).toBe("EN_TESORERIA");
+      expect(o.comprobante(factura)).toEqual(["400.00", "f"]);
+      expect(sql(`select distinct detraccion_codigo from items where id in (${o.items.join(",")})`)).toEqual([["019"]]);
+    } finally {
+      o.borrar();
+    }
+  });
+
+  test("la pantalla muestra qué cambia y solo guarda con «Sí»", async ({ abrir, revisarPantalla }) => {
+    const o = armarOrden([null]);
+    try {
+      const factura = o.facturar();
+      const page = await abrir("contabilidad", `/contabilidad/items?estado=todos&q=${o.n}`);
+      await page.getByRole("list", { name: "Catálogo" }).getByRole("checkbox").first().check();
+      await page.getByRole("button", { name: "Detracción", exact: true }).click();
+      const det = page.getByRole("dialog", { name: "Detracción" });
+      await det.getByRole("button", { name: "Lleva", exact: true }).click();
+      await det.getByRole("button", { name: "Código" }).click();
+      await page.getByRole("listbox", { name: "Código" }).getByRole("option", { name: /^024/ }).click();
+      await det.getByRole("textbox", { name: "Porcentaje" }).or(det.getByRole("spinbutton", { name: "Porcentaje" })).fill("10");
+      const guardar = det.getByRole("button", { name: "Guardar en 1 ítem" });
+      await guardar.click();
+      const confirma = page.getByRole("dialog", { name: "¿Guardar el cambio?" });
+      await expect(confirma).toContainText(`F001-${o.n}`);
+      await expect(confirma).toContainText("sale de Tesorería");
+      await revisarPantalla(page);
+      await confirma.getByRole("button", { name: "No" }).click();
+      await expect(confirma).toBeHidden();
+      await expect(det).toBeVisible();
+      expect(o.estado()).toBe("EN_TESORERIA");
+      await guardar.click();
+      await confirma.getByRole("button", { name: "Sí" }).click();
+      await expect(det).toBeHidden();
+      await expect.poll(() => o.estado()).toBe("FACTURADA");
+      expect(o.comprobante(factura)).toEqual(["200.00", "f"]);
     } finally {
       o.borrar();
     }
@@ -272,7 +354,7 @@ test.describe("@detraccion quién lee", () => {
       pagada.facturar();
       pagada.pagar();
       pendiente.facturar();
-      hacer("CONTABILIDAD", `select definir_detraccion(array[${[...pagada.items, ...pendiente.items].join(",")}]::bigint[], true, '020', 12)`);
+      hacer("CONTABILIDAD", confirmado([...pagada.items, ...pendiente.items], "020", 12));
       hacer("LOGISTICA", `select pedir_item('E2E DET ${pendiente.n} PEDIDO', 'UND', 'MATERIAL', 0)`);
       const lee = (rol: string, tabla: string) => Number(como(rol, `select count(*) from ${tabla}`).at(-1)?.[0]);
       for (const [tabla, quienes] of [

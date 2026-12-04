@@ -6,10 +6,12 @@ import { z } from "zod";
 import { enviarAvisosPendientes } from "@/lib/push";
 import { createClient, requireSesion } from "@/lib/supabase/server";
 
-type Resultado = { ok: true } | { ok: false; error: string };
+/** `confirmar`: las facturas que el cambio anularía o modificaría; se guarda recién al repetirlo con esa lista. */
+type Resultado = { ok: true } | { ok: false; error: string; confirmar?: string };
 
 // Las reglas están en la base (aprobar_item, definir_detraccion, poner_cuenta_items); aquí solo se valida la forma.
 const Detraccion = {
+  confirmado: z.string().max(100_000).optional(),
   lleva: z.boolean(),
   codigo: z.string().regex(/^\d{3}$/).nullable(),
   porcentaje: z.number().gt(0).lt(100).nullable(),
@@ -22,8 +24,8 @@ async function db() {
   return createClient();
 }
 
-function listo(error: { message: string } | null): Resultado {
-  if (error) return { ok: false, error: error.message };
+function listo(error: { message: string; code?: string; details?: string } | null): Resultado {
+  if (error) return { ok: false, error: error.message, ...(error.code === "DT001" ? { confirmar: error.details } : {}) };
   after(enviarAvisosPendientes);
   revalidatePath("/contabilidad", "layout");
   revalidatePath("/gerencia/items");
@@ -44,6 +46,7 @@ export async function aprobarItem(input: z.input<typeof Aprobacion>): Promise<Re
     p_lleva: p.data.lleva,
     p_codigo: p.data.codigo ?? undefined,
     p_porcentaje: p.data.porcentaje ?? undefined,
+    p_confirmado: p.data.confirmado,
   });
   return listo(error);
 }
@@ -67,6 +70,7 @@ export async function definirDetraccion(input: z.input<typeof Definicion>): Prom
     p_lleva: p.data.lleva,
     p_codigo: p.data.codigo ?? undefined,
     p_porcentaje: p.data.porcentaje ?? undefined,
+    p_confirmado: p.data.confirmado,
   });
   return listo(error);
 }

@@ -5102,6 +5102,7 @@ export type Database = {
       aprobar_item: {
         Args: {
           p_codigo?: string;
+          p_confirmado?: string;
           p_cuenta: string;
           p_id: number;
           p_lleva: boolean;
@@ -5241,6 +5242,7 @@ export type Database = {
       definir_detraccion: {
         Args: {
           p_codigo?: string;
+          p_confirmado?: string;
           p_item_ids: number[];
           p_lleva: boolean;
           p_porcentaje?: number;
@@ -5334,6 +5336,7 @@ export type Database = {
       fn_definir_detraccion: {
         Args: {
           p_codigo: string;
+          p_confirmado?: string;
           p_item_ids: number[];
           p_lleva: boolean;
           p_pct: number;
