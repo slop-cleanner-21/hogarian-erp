@@ -606,6 +606,8 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
     aprobar un ítem (hoy lo es).
 - **Subido el 04/12/2026, tarde** (`prod1_detraccion_lote` y `prod1_detraccion_conviven`): sugerencias, plantilla de Excel y órdenes
   existentes que conviven con distinta detracción. No se definió ningún ítem: las sugerencias las acepta Contabilidad.
+- **Subido el 07/12/2026:** Contabilidad › Registro (`prod1_registro_contable`) con la primera carga de Soluflex, y el «No pagar»
+  con su motivo en Tesorería.
 - **Subido el 04/12/2026:** `prod1_detraccion_transporte` (mínimo de S/ 400 para las facturas solo de transporte).
 - **Subido y revertido el 04/12/2026:** `prod1_pago_con_aviso` y `prod1_pago_avisa_logistica` dejaban pagar con la guía faltante, la
   suspensión de 4ta sin aprobar o la nueva retención sin avisar. **Una orden con eso pendiente no se paga:** `prod1_pago_bloqueado`
