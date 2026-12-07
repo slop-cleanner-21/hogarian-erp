@@ -1,4 +1,4 @@
--- Contabilidad › Registro: de lo que está en Soluflex, qué subimos nosotros (y qué día) y qué ya estaba; y de lo que no
+-- Contabilidad › Registro: de lo que está en Soluflex, qué se subió desde el ERP (y qué día) y qué ya estaba; y de lo que no
 -- está, por qué. Sigue siendo una foto que solo escribe la carga por SQL.
 
 alter table public.comprobante_soluflex alter column registro drop not null;

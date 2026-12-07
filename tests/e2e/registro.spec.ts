@@ -69,12 +69,12 @@ test.describe("@registro @contabilidad el registro de Contabilidad", () => {
       await expect(ficha).toContainText("No está en Soluflex");
       await revisarPantalla(con);
 
-      // Lo que subimos nosotros dice qué día; lo demás ya estaba.
+      // Lo subido desde el ERP dice qué día; lo demás ya estaba.
       sql(`update comprobante_soluflex set registro = 'HONORARIOS', voucher = '000123', periodo = '2026-11', subido_el = '2026-12-02', motivo = null where comprobante_id = ${o.recibo}`);
       await ver("ver=falta", 0);
       await ver("ver=soluflex", 1);
-      await expect(con.getByRole("region", { name: "Subido por nosotros el 02/12" })).toBeVisible();
-      for (const texto of ["Subido por nosotros 02/12", "Voucher 000123 · 11/2026"]) await expect(ficha).toContainText(texto);
+      await expect(con.getByRole("region", { name: "Subido desde el ERP el 02/12" })).toBeVisible();
+      for (const texto of ["Subido desde el ERP 02/12", "Voucher 000123 · 11/2026"]) await expect(ficha).toContainText(texto);
       await ver("soluflex=2026-12-02", 1);
       await ver("soluflex=antes", 0);
       sql(`update comprobante_soluflex set subido_el = null, por_confirmar = true where comprobante_id = ${o.recibo}`);

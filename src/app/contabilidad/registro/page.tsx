@@ -28,16 +28,16 @@ type Grupo = (typeof GRUPOS)[number];
 
 const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-/** El grupo «por Soluflex», con su orden delante: lo que subimos, lo que ya estaba, lo que falta y por qué. */
+/** El grupo «por Soluflex», con su orden delante: lo subido desde el ERP, lo que ya estaba, lo que falta y por qué. */
 function claseSoluflex(d: Documento) {
   if (d.id == null) return "9|Sin comprobante";
   if (d.soluflex === null) return "8|Soluflex sin revisar";
   if (d.soluflex) {
-    if (d.subidoEl) return `1 ${d.subidoEl}|Subido por nosotros el ${diaMes(d.subidoEl)}`;
+    if (d.subidoEl) return `1 ${d.subidoEl}|Subido desde el ERP el ${diaMes(d.subidoEl)}`;
     return d.porConfirmar ? "3|Ya estaba, por confirmar" : "2|Ya estaba en Soluflex";
   }
   if (!d.motivo) return "6|No está · Sin evaluar para subir";
-  return d.motivo.startsWith("Falta subirlo") ? `4 ${d.motivo}|${d.motivo}` : `5 ${d.motivo}|No está · ${d.motivo}`;
+  return `${d.motivo.startsWith("Ya resuelto") ? 4 : 5} ${d.motivo}|No está · ${d.motivo}`;
 }
 
 const uno = <T,>(valores: T[], varios: string, vacio: string) => {
@@ -66,7 +66,7 @@ export default async function RegistroPage({ searchParams }: PageProps<"/contabi
   const fPago = filtro(sp, "pago");
   const fNota = filtro(sp, "observacion");
   const fSoluflex = filtro(sp, "soluflex");
-  // En las pestañas de Soluflex se separa solo: qué subimos y cuándo, o por qué falta.
+  // En las pestañas de Soluflex se separa solo: qué se subió y cuándo, o por qué falta.
   const agrupaDef = pestana.value === "falta" || pestana.value === "soluflex" ? "soluflex" : "nada";
   const agrupar = GRUPOS.find((g) => g === (typeof sp.agrupar === "string" ? sp.agrupar : agrupaDef)) ?? null;
 

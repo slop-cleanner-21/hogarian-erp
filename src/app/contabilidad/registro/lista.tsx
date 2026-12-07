@@ -54,7 +54,7 @@ export type Documento = {
   soluflex: boolean | null;
   voucher: string | null;
   periodo: string | null;
-  /** El día que lo subimos nosotros; sin él, ya estaba en Soluflex. */
+  /** El día que se subió desde el ERP; sin él, ya estaba en Soluflex. */
   subidoEl: string | null;
   porConfirmar: boolean;
   /** Por qué no está. */
@@ -69,7 +69,7 @@ const estadoSoluflex = (d: Documento) =>
   !d.soluflex
     ? "No está en Soluflex"
     : d.subidoEl
-      ? `Subido por nosotros ${d.subidoEl.slice(8, 10)}/${d.subidoEl.slice(5, 7)}`
+      ? `Subido desde el ERP ${d.subidoEl.slice(8, 10)}/${d.subidoEl.slice(5, 7)}`
       : d.porConfirmar
         ? "Ya estaba, por confirmar"
         : "Ya estaba en Soluflex";
