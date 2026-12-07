@@ -89,6 +89,8 @@ const LECTURA = tabla(`
   requerimientos_obra_items    T   T   T   0   T   T   T   0
   retenciones                  T   T   T   0   T   T   0   0
   retencion_observaciones      0   T   0   0   0   0   0   0
+  comprobante_soluflex         0   T   0   0   0   0   0   0
+  soluflex_cortes              0   T   0   0   0   0   0   0
   detracciones                 T   T   T   0   T   T   0   0
   detraccion_alertas           0   T   0   0   0   0   0   0
   detraccion_revisiones        T   T   T   0   T   0   0   0

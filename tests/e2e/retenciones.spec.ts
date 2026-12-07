@@ -131,7 +131,9 @@ test.describe("@retenciones @contabilidad la retención de 4ta cambia: aviso al 
       sql(`delete from constancias_4ta where proveedor_id = ${o.prov};
            update proveedores set suspension_4ta_fecha = null, suspension_4ta_path = null, suspension_4ta_operacion = null where id = ${o.prov};
            update comprobantes set retencion = 0, retencion_informada = 0 where id = ${o.recibo}`);
-      expect(() => como("CONTABILIDAD", `select observar_retencion(${o.recibo}, 'x')`)).toThrow(/recibo por honorarios pagado/);
+      // En alerta se puede anotar aunque aún no se pague; sin alerta ni pago, no.
+      expect(como("CONTABILIDAD", `select observar_retencion(${o.recibo}, 'x') is null`).at(-1)).toEqual(["f"]);
+      expect(() => como("CONTABILIDAD", `select observar_retencion(${o.recibo}, 'x')`, `update comprobantes set total = 900 where id = ${o.recibo};`)).toThrow(/pagado o en alerta/);
 
       dejarPagada(o);
       expect(fila()).toEqual(["t", "SIN_SUSPENSION", "t"]);

@@ -17,7 +17,7 @@ código del MVP se toca lo mínimo, para que los cherry-picks entren sin conflic
 | **Tesorería** | Aprobación y pago de OC y OS (sin órdenes de pago de Contabilidad). Presupuesto de la obra enfocado en lo pagado y lo pendiente de pago. |
 | **Logística** | OC, OS, proveedores, transportistas e ítems (los pide a Contabilidad, sin tolerancia, y los clasifica). Sin la pestaña Requerimientos ni nada de residentes. Registra la guía de remisión y crea las OS de mano de obra. Pide adicionales, que aprueba Gerencia. Revisa la detracción de sus facturas cuando Contabilidad la cambia. |
 | **Gerencia** | Obras: carga y publica presupuestos, con el mínimo del SPOT y los adicionales (los agrega directo o aprueba los que pide Logística). Seguimiento (la misma vista que el del Jefe de Operaciones, con subtotales y total en S/), órdenes e **ítems** (también los pide a Contabilidad, con su tolerancia). |
-| **Jefe de Contabilidad** | Suspensiones de 4ta por aprobar, Retenciones, **Ítems** (aprueba los nuevos y define su cuenta contable y su detracción), **Por revisar** (facturas con pagos afectadas por un cambio de detracción, y las órdenes que juntan detracciones distintas) y consulta de órdenes. No paga ni crea órdenes: lo que el MVP le dejaba escribir está cerrado en la base (`fn_cierre_mvp_contabilidad`; migración `prod1_suspension_aprobacion`). No hay Asistente. |
+| **Jefe de Contabilidad** | **Registro** (todo lo hecho por el sistema, con lo morado y si está en Soluflex), suspensiones de 4ta por aprobar, Retenciones, **Ítems** (aprueba los nuevos y define su cuenta contable y su detracción), **Por revisar** (facturas con pagos afectadas por un cambio de detracción, y las órdenes que juntan detracciones distintas) y consulta de órdenes. No paga ni crea órdenes: lo que el MVP le dejaba escribir está cerrado en la base (`fn_cierre_mvp_contabilidad`; migración `prod1_suspension_aprobacion`). No hay Asistente. |
 | **Jefe de Operaciones** | Solo el seguimiento de compras de Logística, sin nada de dinero ni contable: ni montos ni P.U. en pantalla, y la base no le da las tablas con precios, montos o datos contables (órdenes, partidas, ítems, proveedores, parámetros, adjuntos, valorizaciones). Su seguimiento sale de vistas sin montos (`v_seguimiento_partida`, `v_entregas_partida`; migración `prod1_operaciones_sin_dinero`). |
 | **Ingeniero de Operaciones** | Exactamente lo mismo que el Jefe: solo ver el seguimiento. Para la base es un Jefe (`rol_actual()` / `rol_en()` lo tratan como `JEFE_OPERACIONES`, migración `prod1_ing_operaciones`), así hereda todas sus restricciones; en `perfiles` queda su rol (`OPERACIONES`), para migrar al MVP. |
 | Admin | Todo lo anterior y **Usuarios** (`/admin`, desde su menú). |
@@ -168,8 +168,21 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
     hoy). Dice por qué: sin suspensión, falta el PDF, por aprobar, rechazada o que aún no regía. Una aprobada que después se quita
     sigue cubriendo lo que se pagó mientras regía (`constancias_4ta.aprobada_at`).
   - Los históricos ya pagados no alertan y solo están en su pestaña; con saldo por pagar siguen las reglas normales.
-  - En un recibo pagado Contabilidad puede dejar una observación (`retencion_observaciones`, solo por `observar_retencion`, queda
-    en la auditoría): no cambia el pago. Contabilidad no edita retenciones.
+  - En un recibo pagado o en alerta Contabilidad puede dejar una observación (`retencion_observaciones`, solo por
+    `observar_retencion`, queda en la auditoría): no cambia el pago. Contabilidad no edita retenciones.
+- **Contabilidad › Registro** (`/contabilidad/registro`, vista `v_registro_contable`; migración `prod1_registro_contable`): para
+  revisar lo manejado por el sistema. Una fila por comprobante vigente y una por orden (no anulada) con ítems sin comprobante.
+  - Pestañas Todo, Problemas, Falta en Soluflex y En Soluflex; buscador y filtros por período (según la fecha del comprobante, del
+    pago o de la orden), tipo de comprobante, empresa, obra, rubro, regular o adicional, proveedor, pago, problemas con o sin
+    observación y origen (por defecto, lo hecho por el sistema; también lo del Excel). «Separar por» obra, comprobante, rubro,
+    proveedor, empresa o mes, con la cantidad y la suma de cada grupo.
+  - **En morado** lo que Contabilidad resuelve con Logística fuera del sistema: la alerta de la retención de 4ta y la detracción por
+    revisar. Ahí anota cómo se resolvió (es la misma observación de Retenciones y de Por revisar), para decidir después cómo se sube
+    a Soluflex. Las órdenes mezcladas no van en morado (están en Por revisar › Mezcladas).
+  - **Soluflex** es una foto, no una conexión: `comprobante_soluflex` (voucher y mes) y `soluflex_cortes` (hasta qué día se miró cada
+    empresa) solo los lee Contabilidad y solo los escribe la carga por SQL, que se arma fuera del repo desde las exportaciones
+    (`Soluflex Analisis/scripts/marcar_en_erp.py`, cruza empresa, RUC, serie y número; reemplaza todo lo marcado). Lo registrado
+    allá después del corte aparece como que no está hasta la siguiente carga.
 - **Detracción** (SPOT; migración `prod1_items_detraccion`, `src/lib/detraccion.ts`): la define **Contabilidad en el ítem**, para
   todas las obras: «Lleva» (código SPOT y %), «No lleva» o **sin definir** (los que ya estaban; cuenta como que no lleva). Dos ítems
   con el mismo código tienen siempre el mismo %: al cambiarlo en uno cambia en todos. Solo la llevan las facturas (OC y OS) de **más**
@@ -600,7 +613,8 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
 - **Al traer el módulo de Contabilidad completo (rama `contabilidad`):** esta migración tiene fecha posterior a las de la rama y su
   `rol_prod1` pisa el de la rama (no incluye al Asistente, que no habrá). Llamar `fn_cierre_mvp_contabilidad(false)`, quitar el
   disparador `notificaciones_sin_pantalla` y ampliar las rutas de Contabilidad en `src/lib/prod1.ts` y en la navegación. Los nombres de
-  `prod1_retenciones_aviso` no chocan con los de la rama (revisado el 03/12/2026). La rama agrega `items.detraccion_codigo` sin
+  `prod1_retenciones_aviso` no chocan con los de la rama (revisado el 03/12/2026). Lo de Soluflex va en `comprobante_soluflex` porque
+  la rama ya define `comprobantes.soluflex_voucher`: al traerla, pasar esos datos. La rama agrega `items.detraccion_codigo` sin
   `if not exists` (aquí ya existe): hacerlo condicional. Su `codigos_detraccion` lee la tabla `detracciones`: no borrarla.
 - **Observaciones de datos:**
   - El Excel trae una OC 1000139 de Virgen del Mar que en Soluflex LO es la OC 100139 (error de tipeo); se deja como en el Excel.

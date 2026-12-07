@@ -83,6 +83,7 @@ const MODULOS: Record<ClaveModulo, { label: string; roles: Rol[]; nav: NavItem[]
     label: "Contabilidad",
     roles: ["CONTABILIDAD"],
     nav: [
+      { href: "/contabilidad/registro", label: "Registro", icon: ClipboardList },
       { href: "/contabilidad/suspensiones", label: "Suspensiones", icon: FileCheck2 },
       { href: "/contabilidad/retenciones", label: "Retenciones", icon: Percent },
       { href: "/contabilidad/por-revisar", label: "Por revisar", icon: SearchCheck },
@@ -135,7 +136,8 @@ export function BottomNav() {
           const [ruta, query = ""] = href.split("?");
           const aqui = ruta === path && [...new URLSearchParams(query)].every(([k, v]) => params.get(k) === v);
           return (
-            <li key={href} className="flex-1">
+            // En Contabilidad cada uno ocupa según su nombre: a partes iguales, los largos se pegan a 360 px.
+            <li key={href} className={nav === MODULOS.contabilidad.nav ? "flex-auto" : "flex-1"}>
               <Link
                 href={href}
                 data-aqui={aqui || undefined}

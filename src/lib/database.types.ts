@@ -719,6 +719,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      comprobante_soluflex: {
+        Row: {
+          comprobante_id: number
+          created_at: string
+          documento: string | null
+          periodo: string | null
+          registro: string
+          voucher: string | null
+        }
+        Insert: {
+          comprobante_id?: number
+          created_at?: string
+          documento?: string | null
+          periodo?: string | null
+          registro?: string
+          voucher?: string | null
+        }
+        Update: {
+          comprobante_id?: number
+          created_at?: string
+          documento?: string | null
+          periodo?: string | null
+          registro?: string
+          voucher?: string | null
+        }
+        Relationships: []
+      }
       comprobantes: {
         Row: {
           anulado_at: string | null;
@@ -3419,6 +3446,21 @@ export type Database = {
           },
         ];
       };
+      soluflex_cortes: {
+        Row: {
+          empresa_id: number
+          fecha: string
+        }
+        Insert: {
+          empresa_id?: number
+          fecha?: string
+        }
+        Update: {
+          empresa_id?: number
+          fecha?: string
+        }
+        Relationships: []
+      }
       sugerencias: {
         Row: {
           capturas: string[];
@@ -4785,6 +4827,33 @@ export type Database = {
           },
         ];
       };
+      v_registro_contable: {
+        Row: {
+          clave: string | null
+          comprobante_id: number | null
+          detraccion: number | null
+          empresa: string | null
+          empresa_id: number | null
+          en_soluflex: boolean | null
+          fecha_emision: string | null
+          fecha_orden: string | null
+          fecha_pago: string | null
+          historico: boolean | null
+          numero: string | null
+          ordenes: Json | null
+          pagado: boolean | null
+          proveedor: string | null
+          proveedor_id: number | null
+          retencion: number | null
+          ruc: string | null
+          serie: string | null
+          soluflex_periodo: string | null
+          soluflex_voucher: string | null
+          tipo: string | null
+          total: number | null
+        }
+        Relationships: []
+      }
       v_recibos_retencion: {
         Row: {
           alerta: boolean | null;

@@ -110,7 +110,7 @@ export function ListaRetenciones({ recibos }: { recibos: FichaRetencion[] }) {
               </ul>
             )}
             {r.observacion && <p className="rounded-field bg-sunken px-3 py-2 text-[15px] [overflow-wrap:anywhere]">{r.observacion}</p>}
-            {r.pagado && (
+            {(r.pagado || r.alerta) && (
               <Button variant="secondary" onClick={() => abrir(r)}>
                 {r.observacion ? "Cambiar observación" : "Agregar observación"}
               </Button>
