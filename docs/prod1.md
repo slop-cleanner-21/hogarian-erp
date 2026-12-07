@@ -179,7 +179,11 @@ solo existen las que prod 1 usa (`rutaEnProd1`).
   - **En morado** lo que Contabilidad resuelve con Logística fuera del sistema: la alerta de la retención de 4ta y la detracción por
     revisar. Ahí anota cómo se resolvió (es la misma observación de Retenciones y de Por revisar), para decidir después cómo se sube
     a Soluflex. Las órdenes mezcladas no van en morado (están en Por revisar › Mezcladas).
-  - **Soluflex** es una foto, no una conexión: `comprobante_soluflex` (voucher y mes) y `soluflex_cortes` (hasta qué día se miró cada
+  - **Soluflex** (migración `prod1_soluflex_origen`) separa lo que **subimos nosotros** (y qué día), lo que **ya estaba**, lo que
+    quedó **por confirmar** (cruzado solo por el monto) y, de lo que no está, **el motivo** de la última revisión, o que ya no se
+    cumple («Falta subirlo: …»); lo que no se ha revisado dice «Sin evaluar para subir». En las pestañas de Soluflex la lista se
+    separa así sola, y hay un filtro «Soluflex».
+  - Es una foto, no una conexión: `comprobante_soluflex` (voucher, mes, día de subida o motivo) y `soluflex_cortes` (hasta qué día se miró cada
     empresa) solo los lee Contabilidad y solo los escribe la carga por SQL, que se arma fuera del repo desde las exportaciones
     (`Soluflex Analisis/scripts/marcar_en_erp.py`, cruza empresa, RUC, serie y número; reemplaza todo lo marcado). Lo registrado
     allá después del corte aparece como que no está hasta la siguiente carga.

@@ -61,10 +61,26 @@ test.describe("@registro @contabilidad el registro de Contabilidad", () => {
       // En Soluflex.
       await ver("ver=soluflex", 0);
       await ver("ver=falta", 1);
-      sql(`insert into comprobante_soluflex (comprobante_id, registro, voucher, periodo) values (${o.recibo}, 'HONORARIOS', '000123', '2026-11')`);
+      // Lo que falta dice por qué, separado por motivo.
+      await expect(ficha).toContainText("Sin evaluar para subir");
+      sql(`insert into comprobante_soluflex (comprobante_id, motivo) values (${o.recibo}, 'Faltaba el contrato (al 30/11)')`);
+      await ver("ver=falta", 1);
+      await expect(con.getByRole("region", { name: "No está · Faltaba el contrato (al 30/11)" })).toContainText("S/ 2,000.00");
+      await expect(ficha).toContainText("No está en Soluflex");
+      await revisarPantalla(con);
+
+      // Lo que subimos nosotros dice qué día; lo demás ya estaba.
+      sql(`update comprobante_soluflex set registro = 'HONORARIOS', voucher = '000123', periodo = '2026-11', subido_el = '2026-12-02', motivo = null where comprobante_id = ${o.recibo}`);
       await ver("ver=falta", 0);
       await ver("ver=soluflex", 1);
-      await expect(ficha).toContainText("En Soluflex · 000123 · 11/2026");
+      await expect(con.getByRole("region", { name: "Subido por nosotros el 02/12" })).toBeVisible();
+      for (const texto of ["Subido por nosotros 02/12", "Voucher 000123 · 11/2026"]) await expect(ficha).toContainText(texto);
+      await ver("soluflex=2026-12-02", 1);
+      await ver("soluflex=antes", 0);
+      sql(`update comprobante_soluflex set subido_el = null, por_confirmar = true where comprobante_id = ${o.recibo}`);
+      await ver("soluflex=antes", 1);
+      await ver("soluflex=dudoso", 1);
+      await expect(ficha).toContainText("Ya estaba, por confirmar");
       await revisarPantalla(con);
 
       // Anulado su comprobante, la orden sigue en el registro sin él.

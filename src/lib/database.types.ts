@@ -724,24 +724,33 @@ export type Database = {
           comprobante_id: number
           created_at: string
           documento: string | null
+          motivo: string | null
           periodo: string | null
-          registro: string
+          por_confirmar: boolean
+          registro: string | null
+          subido_el: string | null
           voucher: string | null
         }
         Insert: {
           comprobante_id?: number
           created_at?: string
           documento?: string | null
+          motivo?: string | null
           periodo?: string | null
-          registro?: string
+          por_confirmar?: boolean
+          registro?: string | null
+          subido_el?: string | null
           voucher?: string | null
         }
         Update: {
           comprobante_id?: number
           created_at?: string
           documento?: string | null
+          motivo?: string | null
           periodo?: string | null
-          registro?: string
+          por_confirmar?: boolean
+          registro?: string | null
+          subido_el?: string | null
           voucher?: string | null
         }
         Relationships: []
@@ -4847,7 +4856,10 @@ export type Database = {
           retencion: number | null
           ruc: string | null
           serie: string | null
+          soluflex_motivo: string | null
           soluflex_periodo: string | null
+          soluflex_por_confirmar: boolean | null
+          soluflex_subido_el: string | null
           soluflex_voucher: string | null
           tipo: string | null
           total: number | null

@@ -54,11 +54,25 @@ export type Documento = {
   soluflex: boolean | null;
   voucher: string | null;
   periodo: string | null;
+  /** El día que lo subimos nosotros; sin él, ya estaba en Soluflex. */
+  subidoEl: string | null;
+  porConfirmar: boolean;
+  /** Por qué no está. */
+  motivo: string | null;
   problemas: Problema[];
 };
 
 type Bloque = { titulo: string; cuantos: number; suma: number; documentos: Documento[] };
 type Editando = { documento: Documento; problema: Problema };
+
+const estadoSoluflex = (d: Documento) =>
+  !d.soluflex
+    ? "No está en Soluflex"
+    : d.subidoEl
+      ? `Subido por nosotros ${d.subidoEl.slice(8, 10)}/${d.subidoEl.slice(5, 7)}`
+      : d.porConfirmar
+        ? "Ya estaba, por confirmar"
+        : "Ya estaba en Soluflex";
 
 export function ListaRegistro({ bloques }: { bloques: Bloque[] }) {
   const router = useRouter();
@@ -142,13 +156,18 @@ export function ListaRegistro({ bloques }: { bloques: Bloque[] }) {
                       {d.soluflex === null ? (
                         <p className="text-ink-3">Soluflex sin revisar</p>
                       ) : (
-                        <p className={cn("rounded-full px-2.5 py-0.5 font-semibold", d.soluflex ? "bg-ok-bg text-ok" : "bg-warn-bg text-warn")}>
-                          {d.soluflex
-                            ? `En Soluflex${d.voucher ? ` · ${d.voucher}` : ""}${d.periodo ? ` · ${d.periodo.split("-").reverse().join("/")}` : ""}`
-                            : "No está en Soluflex"}
+                        <p className={cn("rounded-full px-2.5 py-0.5 font-semibold", d.soluflex && !d.porConfirmar ? "bg-ok-bg text-ok" : "bg-warn-bg text-warn")}>
+                          {estadoSoluflex(d)}
                         </p>
                       )}
                     </div>
+                  )}
+                  {d.id != null && d.soluflex !== null && (
+                    <p className="num text-sm text-ink-2 [overflow-wrap:anywhere]">
+                      {d.soluflex
+                        ? [d.voucher && `Voucher ${d.voucher}`, d.periodo?.split("-").reverse().join("/")].filter(Boolean).join(" · ")
+                        : (d.motivo ?? "Sin evaluar para subir")}
+                    </p>
                   )}
                   {d.problemas.map((p) => (
                     <div key={p.clave} className="flex flex-col gap-2">

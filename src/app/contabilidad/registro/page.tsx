@@ -23,8 +23,22 @@ const RUBROS: Record<string, string> = { MATERIAL: "Material", "MANO OBRA": "Man
 const SIN_COMPROBANTE = "SIN";
 const nombreTipo = (t: string) => (t === SIN_COMPROBANTE ? "Sin comprobante" : (TIPO_COMPROBANTE_LABEL[t as TipoComprobante] ?? t));
 
-const GRUPOS = ["obra", "tipo", "rubro", "proveedor", "empresa", "mes"] as const;
+const GRUPOS = ["soluflex", "obra", "tipo", "rubro", "proveedor", "empresa", "mes"] as const;
 type Grupo = (typeof GRUPOS)[number];
+
+const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+/** El grupo «por Soluflex», con su orden delante: lo que subimos, lo que ya estaba, lo que falta y por qué. */
+function claseSoluflex(d: Documento) {
+  if (d.id == null) return "9|Sin comprobante";
+  if (d.soluflex === null) return "8|Soluflex sin revisar";
+  if (d.soluflex) {
+    if (d.subidoEl) return `1 ${d.subidoEl}|Subido por nosotros el ${diaMes(d.subidoEl)}`;
+    return d.porConfirmar ? "3|Ya estaba, por confirmar" : "2|Ya estaba en Soluflex";
+  }
+  if (!d.motivo) return "6|No está · Sin evaluar para subir";
+  return d.motivo.startsWith("Falta subirlo") ? `4 ${d.motivo}|${d.motivo}` : `5 ${d.motivo}|No está · ${d.motivo}`;
+}
 
 const uno = <T,>(valores: T[], varios: string, vacio: string) => {
   const u = [...new Set(valores)];
@@ -51,7 +65,10 @@ export default async function RegistroPage({ searchParams }: PageProps<"/contabi
   const fProveedor = filtro(sp, "proveedor");
   const fPago = filtro(sp, "pago");
   const fNota = filtro(sp, "observacion");
-  const agrupar = GRUPOS.find((g) => g === sp.agrupar) ?? null;
+  const fSoluflex = filtro(sp, "soluflex");
+  // En las pestañas de Soluflex se separa solo: qué subimos y cuándo, o por qué falta.
+  const agrupaDef = pestana.value === "falta" || pestana.value === "soluflex" ? "soluflex" : "nada";
+  const agrupar = GRUPOS.find((g) => g === (typeof sp.agrupar === "string" ? sp.agrupar : agrupaDef)) ?? null;
 
   const supabase = await createClient();
   const [filas, recibos, alertas, { data: cortes }] = await Promise.all([
@@ -120,6 +137,9 @@ export default async function RegistroPage({ searchParams }: PageProps<"/contabi
     soluflex: f.en_soluflex ? true : corte.has(f.empresa_id!) ? false : null,
     voucher: f.soluflex_voucher,
     periodo: f.soluflex_periodo,
+    subidoEl: f.soluflex_subido_el,
+    porConfirmar: !!f.soluflex_por_confirmar,
+    motivo: f.soluflex_motivo,
     problemas: f.comprobante_id ? (problemas.get(f.comprobante_id) ?? []) : [],
   }));
 
@@ -135,10 +155,23 @@ export default async function RegistroPage({ searchParams }: PageProps<"/contabi
     .filter((d) => !fProveedor || d.ruc === fProveedor)
     .filter((d) => !fPago || (d.id != null && d.pagado === (fPago === "pagado")))
     .filter((d) => !fNota || d.problemas.some((p) => p.alerta && !!p.observacion === (fNota === "con")))
+    .filter(
+      (d) =>
+        !fSoluflex ||
+        (fSoluflex === "antes"
+          ? d.soluflex === true && !d.subidoEl
+          : fSoluflex === "falta"
+            ? d.id != null && d.soluflex === false
+            : fSoluflex === "dudoso"
+              ? d.porConfirmar
+              : d.subidoEl === fSoluflex),
+    )
     .filter((d) => !q || matches(`${d.proveedor} ${d.ruc} ${d.numero ?? ""} ${d.ordenes.map((o) => `${o.numero} ${o.obra}`).join(" ")}`, q));
 
   const grupoDe = (g: Grupo, d: Documento) =>
-    g === "obra"
+    g === "soluflex"
+      ? claseSoluflex(d)
+      : g === "obra"
       ? uno(d.ordenes.map((o) => o.obra), "Varias obras", "Sin obra")
       : g === "tipo"
         ? d.tipoNombre
@@ -165,7 +198,7 @@ export default async function RegistroPage({ searchParams }: PageProps<"/contabi
   const bloques = claves.flatMap((k) => {
     const todos = grupos.get(k)!;
     const visibles = todos.filter((d) => enPantalla.has(d));
-    const titulo = agrupar === "mes" ? nombreMes(k) : k;
+    const titulo = agrupar === "mes" ? nombreMes(k) : agrupar === "soluflex" ? k.split("|")[1] : k;
     return visibles.length ? [{ titulo, cuantos: todos.length, suma: todos.reduce((a, d) => a + d.total, 0), documentos: visibles }] : [];
   });
 
@@ -198,6 +231,20 @@ export default async function RegistroPage({ searchParams }: PageProps<"/contabi
                   { value: "comprobante", label: "Del comprobante" },
                   { value: "pago", label: "Del pago" },
                   { value: "orden", label: "De la orden" },
+                ],
+              },
+              {
+                tipo: "opciones",
+                param: "soluflex",
+                titulo: "Soluflex",
+                opciones: [
+                  { value: "*", label: "Todo" },
+                  { value: "antes", label: "Ya estaba" },
+                  ...[...new Set(documentos.flatMap((d) => (d.subidoEl ? [d.subidoEl] : [])))]
+                    .sort()
+                    .map((f) => ({ value: f, label: `Subido el ${diaMes(f)}` })),
+                  { value: "falta", label: "No está" },
+                  { value: "dudoso", label: "Por confirmar" },
                 ],
               },
               {
@@ -270,8 +317,10 @@ export default async function RegistroPage({ searchParams }: PageProps<"/contabi
                 tipo: "opciones",
                 param: "agrupar",
                 titulo: "Separar por",
+                def: agrupaDef,
                 opciones: [
-                  { value: "*", label: "Nada" },
+                  { value: "nada", label: "Nada" },
+                  { value: "soluflex", label: "Soluflex" },
                   { value: "obra", label: "Obra" },
                   { value: "tipo", label: "Comprobante" },
                   { value: "rubro", label: "Rubro" },
